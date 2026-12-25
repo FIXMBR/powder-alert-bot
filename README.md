@@ -11,10 +11,8 @@ It reports snow, not safety. Read the avalanche bulletin yourself before you go.
 2. Write anything to your new bot, then run `python3 -m powder --chat-id` and add the number to `.env`:
    `TELEGRAM_CHAT_ID=...`
 3. `pip install -r requirements.txt` (Pillow and numpy, for the pictures), then run `python3 -m powder`. The digest should arrive in Telegram.
-4. Put this folder in a **private** GitHub repository. `.env` stays on your computer.
-5. In the repository: Settings → Secrets and variables → Actions. Add `TELEGRAM_BOT_TOKEN`,
-   `TELEGRAM_CHAT_ID` and `METEOBLUE_API_KEY`.
-6. Actions → *powder digest* → *Run workflow* to try it there.
+
+`.env`, `chats.json` and `data/` hold keys and chats. They stay on your computer; `scripts/pre-commit` refuses to commit them.
 
 ## Running by itself on this computer
 `systemd/install.sh` sets up two timers for your user:
@@ -28,8 +26,6 @@ It reports snow, not safety. Read the avalanche bulletin yourself before you go.
 | `systemctl --user start stefan-snieg` | send the report now (also to the group) |
 | `journalctl --user -u stefan-snieg -n 50` | what went wrong |
 | `systemctl --user disable --now stefan-snieg.timer stefan-snieg-inbox.timer` | switch it off |
-
-GitHub (steps 4 to 6 above) is the alternative. Do not use both, or everything arrives twice.
 
 ## Commands
 | | |
