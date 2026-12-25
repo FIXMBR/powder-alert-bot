@@ -427,6 +427,25 @@ class WholeRun(unittest.TestCase):
 
 
 class Map(unittest.TestCase):
+    def test_dark_chart(self):
+        import io
+
+        from PIL import Image
+
+        from powder import draw
+        chart = Image.new("RGB", (4, 1), "white")
+        chart.putpixel((1, 0), (0, 0, 0))
+        chart.putpixel((2, 0), (0, 80, 255))
+        raw = io.BytesIO()
+        chart.save(raw, "PNG")
+        result = Image.open(io.BytesIO(bot.dark(raw.getvalue()))).convert("RGB")
+        paper, ink, blue = (result.getpixel((x, 0)) for x in range(3))
+        self.assertEqual(paper, draw.NIGHT)
+        self.assertGreater(min(ink), 200)
+        self.assertGreater(blue[2] - blue[0], 150)
+        with mock.patch("sys.stderr"):
+            self.assertEqual(bot.dark(b"not a picture"), b"not a picture")
+
     def test_renders_a_picture(self):
         from powder import draw
         from powder import map as snow_map

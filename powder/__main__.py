@@ -65,6 +65,16 @@ def extra_credits():
     return json.loads(EXTRA.read_text()) if EXTRA.exists() else {}
 
 
+def dark(picture):
+    """The chart in the poster's colours, or as it came if that does not work. The saved file stays the original."""
+    try:
+        from .draw import darken
+        return darken(picture)
+    except (ImportError, OSError, ValueError) as err:
+        print(err, file=sys.stderr)
+        return picture
+
+
 def average(values):
     values = [v for v in values if v is not None]
     return round(sum(values) / len(values), 1) if values else None
@@ -231,7 +241,7 @@ def run(today, use_meteoblue, with_chart=True, compare=True):
         if not picture and time.time() - made < CHART_OLD_HOURS * 3600:
             picture = CHART.read_bytes()
         if picture:
-            meteogram = ("", picture)         # the chart carries its own title
+            meteogram = ("", dark(picture))   # the chart carries its own title
         elif key and not affordable(CHART_CREDITS):
             errors.append("meteoblue chart: credit limit")      # never leave it out without a word
 

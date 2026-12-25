@@ -110,3 +110,22 @@ def sky(canvas, x, y, kind, r):
     if kind == "rain":
         for dx in (-.4, 0, .4):
             canvas.line([(x + r * dx, y + r * .5), (x + r * (dx - .12), y + r * .88)], (120, 196, 255), r * .1)
+
+
+def darken(png):
+    """A chart drawn on white paper, turned dark like the poster: greys and pale tints flip, strong colours stay."""
+    rgba = Image.open(io.BytesIO(png)).convert("RGBA")
+    paper = Image.new("RGBA", rgba.size, "white")
+    paper.alpha_composite(rgba)
+    a = np.asarray(paper.convert("RGB")).astype(float)
+    light = (a @ np.array((.299, .587, .114)))[..., None]
+    strength = (a.max(-1) - a.min(-1))[..., None]
+    ink = np.clip((250 - light) / 250, 0, 1)                    # white paper 0, black ink 1
+    back, front = np.array(NIGHT, float), np.array(WHITE, float)
+    flipped = back + (front - back) * ink + (a - light) * .45
+    strong = np.clip((strength - 50) / 110, 0, 1)               # gradual, or letters get ragged edges
+    lifted = a + np.clip(95 - light, 0, None) * .55             # dark red and dark blue would drown
+    out = Image.fromarray(np.clip(flipped * (1 - strong) + lifted * strong, 0, 255).astype(np.uint8))
+    data = io.BytesIO()
+    out.save(data, "PNG", optimize=True)
+    return data.getvalue()
