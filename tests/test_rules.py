@@ -385,7 +385,9 @@ class WholeRun(unittest.TestCase):
         k = message.kasprowy(r["facts"])
         self.assertEqual(k["fallen"], 10)
         self.assertAlmostEqual(k["fallen"] + k["coming"], k["days"][1]["fresh"])
-        self.assertIn("10 already down", self.line(r))
+        self.assertIn("10 fell, 7 to come", self.line(r))
+        self.assertNotIn("fell", self.line(r, "West Tatras"))                           # the reading is from Kasprowy
+        self.assertIn("Base + new since yesterday: Kasprowy 70 + 10", message.base_line(r["facts"]))
 
     def test_where_the_measured_part_comes_from(self):
         hours = [rules.at6(TODAY) - timedelta(hours=i) for i in range(24)]
@@ -393,7 +395,7 @@ class WholeRun(unittest.TestCase):
         found = {r["spot"]["id"]: r for r in self.go()["facts"]["results"]}
         self.assertEqual(found["kasprowy"]["fallen"], 10)
         self.assertAlmostEqual(found["turbacz"]["fallen"], 12 * 0.73)
-        self.assertIsNone(found["chopok"]["fallen"])                                     # borrowed from Kasprowy, so not "already down"
+        self.assertIsNone(found["chopok"]["fallen"])                                     # borrowed from Kasprowy, so not measured
         self.assertAlmostEqual(found["chopok"]["days"][1]["fresh"], (10 + 9.6 * 0.73) / 2 + 9.6 * 0.73)
         self.assertIsNone(found["pilsko"]["fallen"])
 

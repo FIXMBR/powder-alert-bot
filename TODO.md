@@ -63,4 +63,5 @@ Everything asked for, so nothing gets lost.
 - [x] `/alerty` turns all alerts off or on, `/ustawienia` shows what is set in a chat
 - [x] Local git repository, with a guard against committing secrets
 - [x] Meteoblue chart with wind speed and gusts as curves
+- [x] Old base and new snow shown apart, only where a station measures snow
 - [x] This list

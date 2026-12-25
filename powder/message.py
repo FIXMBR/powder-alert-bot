@@ -116,10 +116,15 @@ def soon(facts):
     return f"{first_up(day_name(facts['today'] + timedelta(days=2)))}: " + ", ".join(f"{link(r['spot'])} {cm(r['days'][2]['fresh'])} cm" for r in good) if good else None
 
 
+def on_the_ground(facts):
+    """[(station, old snow, new since yesterday or None, day if not today)] for the stations in the mountains that measure snow."""
+    return [(short(s["name"]), s["cm"] - (s["up"] or 0), s["up"], None if s["when"] == facts["today"] else s["when"]) for s in facts["snow"][:3]]
+
+
 def base_line(facts):
-    """'Podkład: Kasprowy 65 cm (+11), Hala Gąsienicowa 30 (+19)'"""
-    parts = [f"{short(s['name'])} {s['cm']:.0f}" + (f" (+{s['up']:.0f})" if s["up"] else "") + ("" if s["when"] == facts["today"] else f" ({weekday(s['when'])})") for s in facts["snow"][:3]]
-    return escape(f"{say('base')}: {', '.join(parts)} cm") if parts else None
+    """'Podkład + świeży od wczoraj: Kasprowy 54 + 11, Hala Gąsienicowa 11 + 19 cm'"""
+    parts = [f"{name} {old:.0f}" + (f" + {new:.0f}" if new else "") + (f" ({weekday(when)})" if when else "") for name, old, new, when in on_the_ground(facts)]
+    return escape(f"{say('base_new')}: {', '.join(parts)} cm") if parts else None
 
 
 def old_snow(facts):
@@ -174,8 +179,12 @@ def excitement(go):
 
 
 def fallen(r):
-    """'11 już leży': the part of the fresh snow that is measured, not forecast."""
-    return say("fallen", cm=cm(r["fallen"])) if r["fallen"] and r["fallen"] >= 1 else None
+    """'spadło 11, spadnie 4': the two parts of the fresh snow. Only where a station on the spot measures snow."""
+    fell = round(r["fallen"] or 0)
+    if not r["spot"].get("own_snow") or fell < 1:
+        return None
+    more = round(r["days"][1]["fresh"]) - fell
+    return say("fell", cm=fell) + (f", {say('to_come', cm=more)}" if more >= 1 else "")
 
 
 def loud(facts):
@@ -261,8 +270,8 @@ def story(facts):
     home, wait = kasprowy(facts), chosen(facts, "wait")
     d, good = home["days"][1], headline(facts)
     start = f"<b>{say('wait')}</b>: " + ", ".join(f"{link(r['spot'])} {cm(r['days'][1]['fresh'])} cm" for r in wait) + "." if wait else say("best", places=good) if good else say("nothing") + "."
-    ground = f"{say('base')} {cm(home['base'])} cm" + (f", {say('lower')} {cm(home['low'])}" if home["low"] is not None else "") + "."
-    sentences = [start, first_up(", ".join(w for w in (say(d["wind_label"]), sky_words(d)) if w)) + ".", ground, *(w + "." for w in warnings(facts))]
+    ground = f"{base_line(facts)}." if facts["snow"] else ""
+    sentences = [start, first_up(", ".join(w for w in (say(d["wind_label"]), sky_words(d)) if w)) + ".", *([ground] if ground else []), *(w + "." for w in warnings(facts))]
     if danger_line(facts, notable(facts)):
         sentences.append(danger_line(facts, notable(facts)) + ".")
     return lines(f"<b>{first_up(day_name(facts['today'] + timedelta(days=1)))}.</b> " + " ".join(sentences), soon(facts), later(facts, 1), broken(facts))

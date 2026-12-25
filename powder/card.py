@@ -28,7 +28,10 @@ def headline(c, facts):
         width = c.text(PAD - 4, 182, message.cm(best["fresh"]), 124, snow_colour(max(best["fresh"], 14)), "ExtraBold")
         width += c.text(PAD + width + 8, 182, "cm", 52, snow_colour(max(best["fresh"], 14)), "Bold") + 8
         places = [r for r in places if r["days"][1]["fresh"] >= best["fresh"] - 3]
-        x, note = PAD + width + 32, ", ".join(w for w in (message.fallen(places[0]), say(best["wind_label"]), message.sky_words(best)) if w) if good else say("weak" if thin else "wet")
+        parts = message.fallen(places[0])
+        if parts and not all(message.fallen(r) for r in places[:3]):
+            parts = f"{local(places[0]['spot'])}: {parts}"          # the other places have no station of their own
+        x, note = PAD + width + 32, ", ".join(w for w in (parts, say(best["wind_label"]), message.sky_words(best)) if w) if good else say("weak" if thin else "wet")
     else:
         c.text(PAD - 3, 170, say("nothing"), 84, WHITE, "ExtraBold")
         return 218
@@ -103,33 +106,43 @@ def avalanche(c, facts, x, y, width):
 
 
 def ground(c, facts, x, y, width, height):
-    """Snow depth on Kasprowy, measured, with the expected snow on top."""
+    """Old snow and new snow apart, only from stations that measure it. On the right the last week on Kasprowy."""
     c.box(x, y, width, height, PANEL, 18)
-    today, depth, home = facts["today"], facts["depth"], message.kasprowy(facts)
-    c.text(x + 24, y + 42, f"{say('base').upper()}, KASPROWY", 21, DIM, "Bold")
+    old_tint, new_tint = (92, 116, 150), snow_colour(14)
+    c.box(x + 24, y + 25, 18, 18, old_tint, 4)
+    used = 26 + c.text(x + 50, y + 42, say("base").upper(), 21, DIM, "Bold")
+    c.box(x + 48 + used, y + 25, 18, 18, new_tint, 4)
+    c.text(x + 74 + used, y + 42, say("new").upper(), 21, DIM, "Bold")
+    rows = message.on_the_ground(facts)
+    if not rows:
+        c.text(x + 24, y + 120, "?", 72, SOFT, "ExtraBold")
+    for i, (name, old, new, when) in enumerate(rows):
+        line = y + 92 + i * 42
+        c.text(x + 24, line, name + (f" ({weekday(when)})" if when else ""), 24, WHITE, "Semibold", fit=212)
+        c.text(x + 300, line, f"{old:.0f}", 30, WHITE, "Bold", "rs")
+        if new:
+            c.text(x + 312, line, f"+ {new:.0f}", 30, new_tint, "Bold")
+        c.text(x + 412, line, "cm", 21, SOFT, anchor="rs")
+    today, depth, coming = facts["today"], facts["depth"], message.kasprowy(facts)["coming"] or 0
     span = [today + timedelta(days=i) for i in range(-6, 2)]
     known = [d for d in span if d in depth]
     if not known:
-        c.text(x + 24, y + 120, "?", 72, SOFT, "ExtraBold")
         return
-    last, fresh = depth[max(known)], home["coming"] or 0           # what has already fallen is in the measured bar
-    used = c.text(x + 24, y + 112, f"{last:.0f}", 62, WHITE, "ExtraBold")
-    c.text(x + 32 + used, y + 112, "cm", 28, SOFT, "Bold")
-    low = home["low"]
-    if low is not None:
-        c.text(x + 24, y + 148, f"{say('lower')} {low:.0f} cm", 23, AMBER if low < 40 else SOFT, "Semibold")
-    left, bottom, tall = x + 400, y + height - 40, height - 78
-    step = (width - 400 - 20) / len(span)
-    high = max([depth[d] for d in known] + [last + fresh])
+    left, bottom, tall, last = x + 450, y + height - 40, height - 88, depth[max(known)]
+    c.text(x + width - 24, y + 42, "KASPROWY", 21, DIM, "Bold", "rs")
+    step = (width - 450 - 15) / len(span)
+    high = max([depth[d] for d in known] + [last + coming])
     for i, d in enumerate(span):
         bx = left + i * step
-        value = depth.get(d, last if d > max(known) else None)
-        if value is not None:
-            h = value / high * tall
-            c.box(bx, bottom - h, step - 9, h, (92, 116, 150) if d in depth else LINE, 4)
-            if d > today and fresh >= 1:
-                extra = max(fresh / high * tall, 5)
-                c.box(bx, bottom - h - extra, step - 9, extra, snow_colour(max(fresh, 10)), 4)
+        if d in depth or d > max(known):
+            total = depth.get(d, last)
+            new = max(total - depth.get(d - timedelta(days=1), total), 0) if d in depth else 0
+            c.box(bx, bottom - total / high * tall, step - 9, total / high * tall, old_tint if d in depth else LINE, 4)
+            if new >= 1:
+                c.box(bx, bottom - total / high * tall, step - 9, max(new / high * tall, 4), new_tint, 4)
+            if d > today and coming >= 1:       # still a forecast, so paler
+                extra = max(coming / high * tall, 4)
+                c.box(bx, bottom - total / high * tall - extra, step - 9, extra, tuple((a + b) // 2 for a, b in zip(new_tint, PANEL)), 4)
         c.text(bx + (step - 9) / 2, bottom + 26, weekday(d), 17, WHITE if d == today else DIM, "Bold" if d == today else "Regular", "ms")
 
 
