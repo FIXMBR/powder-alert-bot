@@ -67,7 +67,15 @@ Write to the bot in Telegram:
 
 It answers within seconds. In the terminal:
 `python3 -m powder --add-trip "chopok 06.01-10.01"`. Any place works; for a town, add the height you will ski at.
-From 18 days ahead you get a report, every third day at first and every morning in the last week, built from 82 forecast scenarios (31 for the last days). Trips belong to the chat they were written in.
+From 18 days ahead you get a picture with the days of the trip and three days before it, every third day at first and every morning in the last week.
+It is built from 82 forecast scenarios (31 for the last days): the line is the middle one, the band holds 60 % of them. From 6 days before the start the
+meteoblue chart of that place comes too. Trips belong to the chat they were written in.
+
+## Where to go
+`/urlop 06.02-10.02` compares 23 places from the Beskidy to Chamonix for these days and names the best one, plus the best one of the other kind (near or far).
+It counts powder days in 51 scenarios: 10 cm or more in 48 h, no gale, no thaw. A far place wins only when it promises 0.7 powder days more.
+Places with a thin or unknown base today are not recommended, nor those at avalanche level 4 when you leave within 3 days. It reaches 14 days ahead; dates further
+away are saved and the comparison comes by itself. One holiday per chat; `/usun urlop` removes it. The places are in `spots.json` (`hours` = drive from Kraków, `vacation` = places used only here).
 
 ## Who gets what
 Every chat, a person or a group, has its own trips, its own look, its own daily report and alerts. Nothing set in one shows in another.

@@ -1,4 +1,5 @@
 """Everything that touches the network. Errors never contain URLs, because some carry keys."""
+import gzip
 import json
 import time
 import urllib.error
@@ -30,7 +31,8 @@ def fetch(name, url, headers=None, data=None, tries=3):
         except (OSError, ValueError) as err:
             problem = type(err).__name__
         if attempt + 1 < tries:
-            time.sleep(5 * (attempt + 1))
+            # Open-Meteo counts by the minute, and /urlop alone uses up most of one
+            time.sleep(61 if problem == "HTTP 429" and "open-meteo.com" in url else 5 * (attempt + 1))
     raise SourceError(f"{name}: {problem}") from None
 
 
@@ -89,25 +91,59 @@ def ensemble(spots):
     return out
 
 
+KEEP_HOURS = 3
+
+
+def many_members(places, saved=None):
+    """{place id: the 51 ECMWF runs, as in trip_members} for up to 15 days, in one request.
+
+    It is a big one (10 MB), so the reply is kept in the file `saved` and used again for a few hours.
+    """
+    query = urllib.parse.urlencode({
+        "latitude": ",".join(str(p["lat"]) for p in places), "longitude": ",".join(str(p["lon"]) for p in places),
+        "elevation": ",".join(str(p["top"]) for p in places), "models": "ecmwf_ifs025_ensemble",
+        "hourly": "precipitation,temperature_2m,cloud_cover,wind_speed_850hPa,wind_speed_700hPa",
+        "past_days": 2, "forecast_days": 15, "timezone": "UTC"}, safe=",")
+    kept = None
+    if saved and saved.exists() and time.time() - saved.stat().st_mtime < KEEP_HOURS * 3600:
+        try:
+            kept = json.loads(gzip.decompress(saved.read_bytes()))
+        except (OSError, EOFError, ValueError):
+            pass
+    if not kept or kept["query"] != query:
+        reply, _ = fetch_json("two-week forecast", f"https://ensemble-api.open-meteo.com/v1/ensemble?{query}", tries=2)
+        kept = {"query": query, "reply": reply if isinstance(reply, list) else [reply]}
+        if saved:
+            saved.parent.mkdir(exist_ok=True)
+            saved.write_bytes(gzip.compress(json.dumps(kept).encode(), 3))
+    return {place["id"]: _members(one, place) for place, one in zip(places, kept["reply"], strict=True)}
+
+
+def _members(reply, place):
+    """The runs in one reply: [{variable: {time: value}}], with "wind" taken at the height of the place's top."""
+    share = min(max((place["top"] - 1500) / 1500, 0), 1)        # 850 hPa is about 1500 m, 700 hPa about 3000 m
+    out, hourly, times = [], reply["hourly"], [utc(t) for t in reply["hourly"]["time"]]
+    for name in [n for n in hourly if n.startswith("precipitation")]:
+        run = name[len("precipitation"):]
+        member = {v: {t: x for t, x in zip(times, hourly[v + run]) if x is not None}
+                  for v in ("precipitation", "temperature_2m", "cloud_cover")}
+        member["wind"] = {t: WIND_FACTOR * (a + (b - a) * share) for t, a, b in
+                          zip(times, hourly["wind_speed_850hPa" + run], hourly["wind_speed_700hPa" + run])
+                          if a is not None and b is not None}
+        out.append(member)
+    return out
+
+
 def trip_members(place):
     """ECMWF (51 runs, 15 days) and GFS (31 runs, longer) for one place, wind taken at the height of its top."""
     out = []
-    share = min(max((place["top"] - 1500) / 1500, 0), 1)        # 850 hPa is about 1500 m, 700 hPa about 3000 m
     for model, days in (("ecmwf_ifs025_ensemble", 15), ("gfs_seamless", 20)):
         query = urllib.parse.urlencode({
             "latitude": place["lat"], "longitude": place["lon"], "elevation": place["top"], "models": model,
             "hourly": "precipitation,temperature_2m,cloud_cover,wind_speed_850hPa,wind_speed_700hPa",
             "past_days": 2, "forecast_days": days, "timezone": "UTC"}, safe=",")
         reply, _ = fetch_json("trip forecast", f"https://ensemble-api.open-meteo.com/v1/ensemble?{query}", tries=2)
-        hourly, times = reply["hourly"], [utc(t) for t in reply["hourly"]["time"]]
-        for name in [n for n in hourly if n.startswith("precipitation")]:
-            run = name[len("precipitation"):]
-            member = {v: {t: x for t, x in zip(times, hourly[v + run]) if x is not None}
-                      for v in ("precipitation", "temperature_2m", "cloud_cover")}
-            member["wind"] = {t: WIND_FACTOR * (a + (b - a) * share) for t, a, b in
-                              zip(times, hourly["wind_speed_850hPa" + run], hourly["wind_speed_700hPa" + run])
-                              if a is not None and b is not None}
-            out.append(member)
+        out += _members(reply, place)
     return out
 
 

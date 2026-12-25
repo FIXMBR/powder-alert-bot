@@ -56,7 +56,7 @@ class Base(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.addCleanup(texts.use, "en")
-        for patch in (mock.patch.object(chats, "FILE", Path(folder.name) / "chats.json"), mock.patch("sys.stderr"), mock.patch.object(bot, "load_env"),
+        for patch in (mock.patch.object(chats, "FILE", Path(folder.name) / "chats.json"), mock.patch("sys.stderr"), mock.patch.object(bot, "load_env"), mock.patch.object(bot, "show_trip"),
                       mock.patch.dict("os.environ", {"TELEGRAM_BOT_TOKEN": "t", "TELEGRAM_CHAT_ID": ME, "TELEGRAM_GROUP_ID": GROUP, "POWDER_LANGUAGE": "en"})):
             patch.start()
             self.addCleanup(patch.stop)
@@ -80,6 +80,21 @@ class Commands(Base):
         self.assertNotIn("Chopok", " ".join(t.to(GROUP) + t.to(FRIEND)))
         self.assertNotIn("Arlberg", " ".join(t.to(ME) + t.to(FRIEND)))
         self.assertEqual(t.read, [2, 3, 4, 5, 6, 7])
+
+    def test_a_new_trip_is_shown_at_once(self):
+        def shown():
+            calls = [(c.args[0]["name"], c.args[2]) for c in bot.show_trip.call_args_list]
+            bot.show_trip.reset_mock()
+            return calls
+        self.inbox(says("/wyjazd chopok 06.01-10.01"), says("/wyjazdy"), says("/alerty"))
+        self.assertEqual(shown(), [("Chopok", ME)])
+        self.inbox(says("/wyjazd chopok 06.01-10.01"))              # asking again shows it again
+        self.assertEqual(shown(), [("Chopok", ME)])
+        t = self.inbox(says("/urlop", FRIEND, GROUP), says("/urlop 02.01-08.01", FRIEND, GROUP), says("/urlop@powder_bot", FRIEND, GROUP), says("/urlop kiedys"))
+        self.assertEqual(shown(), [("Holiday", GROUP)] * 2)
+        self.assertEqual((self.trips(ME), self.trips(GROUP)), (["Chopok"], ["Holiday"]))
+        self.assertEqual(t.to(GROUP)[0], "/urlop 06.02-10.02")
+        self.assertIn("read these dates", t.to(ME)[0])
 
     def test_every_chat_has_its_own_look_and_daily_report(self):
         self.inbox(says("/wersja b"), says("/codziennie", FRIEND, GROUP))
@@ -160,7 +175,7 @@ class Reports(Base):
     def setUp(self):
         super().setUp()
         for patch in (mock.patch.object(bot.styles, "report", lambda style, facts: [{"photo": (f"DIGEST {style}", b"x")}]),
-                      mock.patch.object(bot, "trip_reports", lambda trips, *a: [f"TRIP {t['name']}" for t in trips]), mock.patch.object(bot, "write_log")):
+                      mock.patch.object(bot, "trip_reports", lambda trips, *a: [{"text": f"TRIP {t['name']}"} for t in trips]), mock.patch.object(bot, "write_log")):
             patch.start()
             self.addCleanup(patch.stop)
         self.set(ME, trips=[{"name": "MINE"}])

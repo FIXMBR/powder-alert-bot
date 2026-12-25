@@ -16,6 +16,8 @@ Everything asked for, so nothing gets lost.
 - [ ] After the audit: which message lines to cut or move (numbers in `docs/index.html`).
 - [ ] The forecast half sees only 9 of 24 days with 10+ cm coming. Try other models or lower limits.
 
+- [ ] How often the forecast is right: show it next to trips and `/urlop`.
+
 ## Ideas, waiting for a yes or no
 - [ ] **"Kto jedzie?" poll** in the group after a loud alert.
 - [ ] **What changed since yesterday:** "Kasprowy went from 8 to 15 cm".
@@ -66,4 +68,7 @@ Everything asked for, so nothing gets lost.
 - [x] Old base and new snow shown apart, only where a station measures snow
 - [x] Meteoblue chart in dark colours, made here (meteoblue has no dark version)
 - [x] `/motyw`: dark or light pictures, per chat
+- [x] Trips as a picture, day by day with three days before, and the meteoblue chart of the place in the last week
+- [x] `/urlop 06.02-10.02`: which of 23 places is likely to be best
+- [x] On GitHub: FIXMBR/powder-alert-bot (public, so nothing personal in it)
 - [x] This list

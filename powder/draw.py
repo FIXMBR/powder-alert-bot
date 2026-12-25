@@ -36,6 +36,11 @@ def use(theme):
     T.__dict__.update(THEMES[theme])
 
 
+def mix(a, b, share):
+    """`share` of colour a on colour b."""
+    return tuple(round(x * share + y * (1 - share)) for x, y in zip(a, b))
+
+
 def snow_colour(cm):
     stops, colours = zip(*T.SNOW)
     return tuple(round(float(np.interp(cm, stops, [c[i] for c in colours]))) for i in range(3))
@@ -73,6 +78,7 @@ class Canvas:
         return self.width_of(words, size, weight)
 
     def box(self, x, y, w, h, fill, radius=0):
+        radius = min(radius, w / 2 - 1, h / 2 - 1) if radius else 0         # Pillow fails on corners rounder than the box
         self.draw.rounded_rectangle(self._s((x, y, x + w, y + h)), radius * OVER, fill=fill)
 
     def line(self, points, fill, width):
@@ -86,6 +92,9 @@ class Canvas:
 
     def slice(self, x, y, r, start, end, fill, edge):
         self.draw.pieslice(self._s((x - r, y - r, x + r, y + r)), start, end, fill=fill, outline=edge, width=round(2.5 * OVER))
+
+    def area(self, points, fill):
+        self.draw.polygon([tuple(self._s(p)) for p in points], fill=fill)
 
     def arrow(self, x, y, size, degrees, fill):
         """Points where the wind goes; `degrees` is where it comes from."""

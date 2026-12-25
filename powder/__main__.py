@@ -9,14 +9,16 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from . import chats as people
-from . import message, rules, sources, styles, trips as my_trips
+from . import message, rules, sources, styles, trips as my_trips, vacation
 from .sources import SourceError
 from .texts import day_name, language, local, say, use
 
 ROOT = Path(__file__).resolve().parent.parent
 LOG = ROOT / "data" / "log.jsonl"
 CHART = ROOT / "data" / "meteogram.png"
-EXTRA = ROOT / "data" / "extra_credits.json"        # {day: credits} spent by /raport, which leaves the log alone
+CHARTS = ROOT / "data" / "charts"                    # the charts of trips, one file for each place
+PLACES = ROOT / "data" / "places.json.gz"            # the forecast behind /urlop
+EXTRA = ROOT / "data" / "extra_credits.json"        # {day: credits} spent by /raport and on trips, which leave the log alone
 KASPROWY = "349190650"
 # meteoblue's free plan: 10 M credits for the year.
 CREDITS_PER_DAY = 60_000      # a normal day is 24,000
@@ -24,6 +26,7 @@ CREDITS_TOTAL = 9_000_000
 CREDITS_BEFORE_LOG = 160_000     # spent on tests before the bot existed
 CHART_CREDITS = 16_000
 CHART_OLD_HOURS = 26             # the chart is bought once a day; one this old still beats none, when no new one can be had
+CHART_DAYS_BEFORE = 6            # a chart covers 7 days, so from here on it shows the start of a trip
 FAR_MAP_CM = 20                  # the map of the Alps comes only when this much is on its way somewhere
 
 
@@ -63,6 +66,19 @@ def write_log(entries, entry):
 
 def extra_credits():
     return json.loads(EXTRA.read_text()) if EXTRA.exists() else {}
+
+
+def within_budget(log, today, credits, cost):
+    """May the bot spend this much more at meteoblue? credits = what the log will say was spent today."""
+    extra = extra_credits()
+    spent = CREDITS_BEFORE_LOG + sum(e.get("credits", 0) for e in log if e["date"] != str(today)) + sum(extra.values())
+    return credits + extra.get(str(today), 0) + cost <= CREDITS_PER_DAY and spent + credits + cost <= CREDITS_TOTAL
+
+
+def note_extra(today, cost):
+    extra = extra_credits()
+    EXTRA.parent.mkdir(exist_ok=True)
+    EXTRA.write_text(json.dumps({**extra, str(today): extra.get(str(today), 0) + cost}))
 
 
 def dark(picture):
@@ -149,13 +165,8 @@ def map_data(results, trips, today):
     return out
 
 
-def run(today, use_meteoblue, with_chart=True, compare=True):
-    config = load_config()
-    log, errors = read_log(), []
-    earlier = next((e for e in log if e["date"] == str(today)), {})
-    key = os.environ.get("METEOBLUE_API_KEY") if use_meteoblue else None
-    extra = extra_credits()
-
+def careful(errors):
+    """A way to call a source that may fail: the problem goes into `errors` and the rest goes on."""
     def attempt(what, *args, default=None):
         try:
             return what(*args)
@@ -165,23 +176,45 @@ def run(today, use_meteoblue, with_chart=True, compare=True):
             errors.append(f"{what.__name__}: format changed ({type(err).__name__})")
         return default
 
-    spots = [s for s in config["spots"] if rules.in_season(s, today + timedelta(days=1))]
-    forecasts = sources.open_meteo(spots)           # nothing works without this one, so let it fail loudly
+    return attempt
 
+
+def snow_depths(config, today, attempt):
+    """({station: {day: cm}}, {station: {day: mm}})"""
     depth, rain = {}, {}
-    slovak_depth = attempt(sources.shmu_snow, today, default={})
+    slovak = attempt(sources.shmu_snow, today, default={})
     for station in config["stations"]:
         if config["source"][station] == "shmu":
-            depth[station], rain[station] = slovak_depth.get(station, {}), {}
+            depth[station], rain[station] = slovak.get(station, {}), {}
         elif config["source"][station] == "chmi":
             depth[station], rain[station] = attempt(sources.chmi_snow, station, today, default={}), {}
         else:
             depth[station], rain[station] = attempt(sources.imgw_snow, station, default=({}, {}))
-    wind_obs, temp_obs = attempt(sources.imgw_hourly, KASPROWY, default=({}, {}))
+    return depth, rain
 
+
+def bulletins(today, attempt):
+    """The avalanche level of every region."""
     danger = dict(attempt(sources.eaws, today, default={}))
     danger.update(attempt(sources.slovak, default={}))
     danger.update(attempt(sources.topr, today, default={}))
+    return danger
+
+
+def run(today, use_meteoblue, with_chart=True, compare=True):
+    config = load_config()
+    log, errors = read_log(), []
+    earlier = next((e for e in log if e["date"] == str(today)), {})
+    key = os.environ.get("METEOBLUE_API_KEY") if use_meteoblue else None
+    attempt = careful(errors)
+
+    spots = [s for s in config["spots"] if rules.in_season(s, today + timedelta(days=1))]
+    forecasts = sources.open_meteo(spots)           # nothing works without this one, so let it fail loudly
+
+    depth, rain = snow_depths(config, today, attempt)
+    wind_obs, temp_obs = attempt(sources.imgw_hourly, KASPROWY, default=({}, {}))
+
+    danger = bulletins(today, attempt)
 
     kasprowy_fc = forecasts["kasprowy"]
     calm_wind = rules.storm_wind(kasprowy_fc, today, wind_obs)
@@ -214,10 +247,9 @@ def run(today, use_meteoblue, with_chart=True, compare=True):
 
     # meteoblue: its forecast for Kasprowy feeds the comparison, its chart goes into the report
     credits = earlier.get("credits", 0)
-    spent = CREDITS_BEFORE_LOG + sum(e.get("credits", 0) for e in log if e["date"] != str(today)) + sum(extra.values())
 
     def affordable(cost):
-        return key and credits + extra.get(str(today), 0) + cost <= CREDITS_PER_DAY and spent + credits + cost <= CREDITS_TOTAL
+        return key and within_budget(log, today, credits, cost)
 
     kasprowy = next(s for s in spots if s["id"] == "kasprowy")
     mb_kasprowy = meteogram = None
@@ -237,7 +269,7 @@ def run(today, use_meteoblue, with_chart=True, compare=True):
                 if compare:
                     credits += CHART_CREDITS
                 else:
-                    EXTRA.write_text(json.dumps({**extra, str(today): extra.get(str(today), 0) + CHART_CREDITS}))
+                    note_extra(today, CHART_CREDITS)
         if not picture and time.time() - made < CHART_OLD_HOURS * 3600:
             picture = CHART.read_bytes()
         if picture:
@@ -296,8 +328,86 @@ def run(today, use_meteoblue, with_chart=True, compare=True):
     return {"facts": facts, "alert": alert, "storms": storms, "meteogram": meteogram, "entry": entry, "log": log}
 
 
-def trip_reports(trips, today, danger, every_day=True):
-    """One message for each trip of one chat that is not over yet. Problems stay in it too.
+def trip_chart(trip, today):
+    """Meteoblue's chart for the place of a trip, bought once a day however many chats go there. None if there is no key."""
+    path = CHARTS / ("".join(c if c.isalnum() else "-" for c in my_trips.plain(trip["name"])) + f"-{trip['top']}.png")
+    made = path.stat().st_mtime if path.exists() else 0
+    if date.fromtimestamp(made) == date.today():
+        return path.read_bytes()
+    key, log = os.environ.get("METEOBLUE_API_KEY"), read_log()
+    if not key:
+        return None
+    try:
+        if not within_budget(log, today, next((e.get("credits", 0) for e in log if e["date"] == str(today)), 0), CHART_CREDITS):
+            raise SourceError("meteoblue chart: credit limit")
+        picture = sources.meteoblue_chart({**trip, "name": local(trip)}, key, language())
+    except SourceError:
+        if time.time() - made < CHART_OLD_HOURS * 3600:
+            return path.read_bytes()
+        raise
+    note_extra(today, CHART_CREDITS)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(picture)
+    return picture
+
+
+_compared = {}          # {day: (places, runs, ids with a thin base)}, so that several chats share one download
+
+
+def all_places(today):
+    """Everything /urlop compares: our places and the ones further away, with their scenarios."""
+    if today not in _compared:
+        config, attempt = load_config(), careful([])
+        places = config["spots"] + config["vacation"]
+        depth, _ = snow_depths(config, today, attempt)
+        # in the Alps the lifts start high enough; around here we only believe a base that somebody measured
+        thin = {p["id"] for p in places if p["hours"] <= vacation.NEAR_HOURS
+                and message.weak_base({"spot": p, "base": latest(depth.get(p.get("base_station"), {}), today)[1]})}
+        _compared[today] = places, sources.many_members(places, PLACES), thin
+    return _compared[today]
+
+
+def drawing(theme, make, *facts):
+    """One of our own pictures, or None if it cannot be drawn."""
+    try:
+        from . import draw, trip_card
+        draw.use(theme)
+        return getattr(trip_card, make)(*facts)
+    except (ImportError, OSError, ValueError) as err:
+        print(err, file=sys.stderr)
+        return None
+
+
+def one_trip(trip, today, danger, theme, buy):
+    """What to send about one trip, as arguments for deliver()."""
+    start, end = date.fromisoformat(trip["from"]), date.fromisoformat(trip["to"])
+    away, picture = (start - today).days, None
+    if trip.get("kind") == "vacation":
+        if away > vacation.REACH:
+            return [{"text": f"{message.escape(my_trips.title(trip))}. {message.first_up(say('holiday_far', day=day_name(start - timedelta(days=vacation.REACH))))}"}]
+        places, members, thin = all_places(today)
+        days = vacation.days_of(start, end, today)
+        levels = {p["id"]: (worst(danger, p.get("danger")) or {}).get("level") for p in places} if away <= 3 else {}
+        rows = vacation.compare(places, members, days, thin, levels)
+        if not rows:
+            raise SourceError("two-week forecast: no complete runs")
+        words, picture = message.holiday(trip, rows, days, today), drawing(theme, "holiday", trip, rows, days, today)
+        return [{"photo": ("", picture), "instead": words} if picture else {"text": words}]
+    found = my_trips.outlook(trip, sources.trip_members(trip) if away <= my_trips.REACH else [], today)
+    level = worst(danger, trip.get("danger"))
+    words = message.my_trip(trip, found, level, today)
+    if any(d["trip"] for d in found["days"]):
+        picture = drawing(theme, "trip", trip, found, level, today)
+    out = [{"photo": ("", picture), "instead": words} if picture else {"text": words}]
+    if buy and away <= CHART_DAYS_BEFORE:
+        chart = trip_chart(trip, today)
+        if chart:
+            out.append({"photo": ("", dark(chart) if theme == "dark" else chart), "quiet": True})
+    return out
+
+
+def trip_reports(trips, today, danger, every_day=True, theme="dark", buy=False):
+    """The reports for the trips of one chat that are not over yet. Problems stay in it too. buy = may spend meteoblue credits.
 
     More than a week ahead little changes from day to day, so then it comes every third day.
     """
@@ -308,13 +418,11 @@ def trip_reports(trips, today, danger, every_day=True):
         away = (date.fromisoformat(trip["from"]) - today).days
         if not every_day and away > 7 and away % 3:
             continue
-        near = away <= my_trips.REACH
         try:
-            members = sources.trip_members(trip) if near else []
-            out.append(message.my_trip(trip, my_trips.outlook(trip, members, today), worst(danger, trip.get("danger")), today))
+            out += one_trip(trip, today, danger, theme, buy)
         except (SourceError, KeyError, TypeError) as err:
             problem = str(err) if isinstance(err, SourceError) else f"format changed ({type(err).__name__})"
-            out.append(message.escape(f"{my_trips.title(trip)}. {say('broken')}: {problem}"))
+            out.append({"text": message.escape(f"{my_trips.title(trip)}. {say('broken', what=problem)}")})
     return out
 
 
@@ -326,13 +434,20 @@ def report_now(today, chat, chats):
     except Exception as err:                    # whatever happens, there is an answer
         send(f"🔧 {say('failed')}: {message.escape(str(err) if isinstance(err, SourceError) else type(err).__name__)}", chat=chat)
         return
-    for item in messages(result, {**chats[chat], "daily": True, "alerted": None}, today, every_day=True):
+    for item in messages(result, {**chats[chat], "daily": True, "alerted": None}, today, every_day=True, buy=True):
+        deliver(item, chat)
+
+
+def show_trip(trip, today, chat, theme):
+    """Right after /wyjazd or /urlop: what the forecast says so far."""
+    soon = (date.fromisoformat(trip["from"]) - today).days <= 3
+    for item in trip_reports([trip], today, bulletins(today, careful([])) if soon else {}, theme=theme, buy=True):
         deliver(item, chat)
 
 
 def set_menu():
     """The command menu, the same in private chats and in groups."""
-    menu = [{"command": c, "description": say(f"menu_{c}")} for c in ("raport", "ustawienia", "codziennie", "alerty", "wyjazd", "wyjazdy", "usun", "wersja", "motyw")]
+    menu = [{"command": c, "description": say(f"menu_{c}")} for c in ("raport", "ustawienia", "codziennie", "alerty", "wyjazd", "urlop", "wyjazdy", "usun", "wersja", "motyw")]
     token = os.environ["TELEGRAM_BOT_TOKEN"]
     for kind in ("all_private_chats", "all_group_chats"):
         sources.telegram(token, "setMyCommands", {"commands": json.dumps(menu), "scope": json.dumps({"type": kind})})
@@ -458,12 +573,18 @@ def read_inbox(today, wait=0):
                     people.save(chats)
                     report_now(today, chat, chats)
                     continue
+                before = [id(t) for t in chats[chat]["trips"]]
                 reply = answer(text, chats[chat], spots, today)
                 people.save(chats)
+                fresh = [t for t in chats[chat]["trips"] if id(t) not in before]
+                if my_trips.plain(word) in ("/urlop", "/holiday") and not text.split()[1:]:
+                    fresh = [t for t in chats[chat]["trips"] if t.get("kind") == "vacation" and t["to"] >= str(today)]
                 if reply is None and (wanted or word.lower() in ("/start", "/help") or chats[chat]["kind"] == "private"):
                     reply = say("bot_help")
                 if reply:
                     send(message.escape(reply), chat=chat)
+                for trip in fresh:
+                    show_trip(trip, today, chat, chats[chat]["theme"])
         except SourceError as err:              # one chat that cannot be reached must not stop the others
             print(err, file=sys.stderr)
         finally:
@@ -495,7 +616,7 @@ def deliver(item, chat=None):
             send(words, chat=chat)
 
 
-def messages(result, chat, today, every_day=False):
+def messages(result, chat, today, every_day=False, buy=False):
     """What one chat gets, in order, as arguments for deliver(). Alerts and the daily report are switched separately; trips always come."""
     out = []
     if chat["alerts"] and result["alert"] and chat["alerted"] != str(today):
@@ -507,7 +628,7 @@ def messages(result, chat, today, every_day=False):
         out += [{"text": t} for t in result["storms"]]
     if chat["daily"]:
         out += daily(result, chat["style"], chat["theme"])
-    return out + [{"text": t} for t in trip_reports(chat["trips"], today, result["facts"]["danger"], every_day)]
+    return out + trip_reports(chat["trips"], today, result["facts"]["danger"], every_day, chat["theme"], buy)
 
 
 def daily(result, style, theme="dark"):
@@ -599,7 +720,7 @@ def main():
         if chat["gone"]:
             continue
         try:
-            for item in messages(result, chat, today):
+            for item in messages(result, chat, today, buy=not args.no_meteoblue):
                 deliver(item, number)
         except SourceError as err:
             if number == people.owner():

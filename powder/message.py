@@ -286,11 +286,16 @@ def under_poster(facts):
 
 # ---------- the user's own trips ----------
 
+def starts(away):
+    """'za 12 dni', 'jutro' or 'trwa'"""
+    return say("trip_in", days=away) if away > 1 else say("for_tomorrow") if away == 1 else say("trip_now")
+
+
 def my_trip(trip, found, danger, today):
     """The report for one of the user's own trips. found = trips.outlook()."""
     start, end = date.fromisoformat(trip["from"]), date.fromisoformat(trip["to"])
-    away, days = (start - today).days, found["days"]
-    head = f"<b>{link(trip)}</b> {day_range(start, end)}, " + (say("trip_in", days=away) if away > 0 else say("trip_now"))
+    away, days = (start - today).days, [d for d in found["days"] if d["trip"]]
+    head = f"<b>{link(trip)}</b> {day_range(start, end)}, " + starts(away)
     if not days:
         return f"{head}, {say('trip_far', day=day_name(start - timedelta(days=REACH)))}"
     table = [f"{'':7}{'°C':10}{'cm':7}{say('sun'):>6}  km/h"]
@@ -306,3 +311,15 @@ def my_trip(trip, found, danger, today):
     if danger and away <= 3:
         facts.append(level_of(trip, danger, today))
     return f"{head}\n<pre>{escape(chr(10).join(table))}</pre>\n{', '.join(facts)}"
+
+
+def holiday(trip, rows, days, today):
+    """/urlop in words, for when the picture does not work."""
+    from .vacation import advise
+    go, _ = advise(rows)
+    table = [f"{say('powder_row'):>21}{'cm':>8}{'°C':>5}"]
+    for r in rows[:12]:
+        low, high = (cm(v) for v in r["snow"])
+        table.append(f"{short(local(r['spot']))[:15]:16}{r['powder']:>5.1f}{low + '–' + high:>8}{degrees(r['temp']):>5}{' *' if r['thin'] else ''}")
+    lines_ = [f"<b>{escape(local(trip))}</b> {day_range(days[0], days[-1])}" + (f": <b>{escape(short(local(go['spot'])))}</b>" if go else ""), f"<pre>{escape(chr(10).join(table))}</pre>"]
+    return "\n".join(lines_ + ([say("thin")] if any(r["thin"] for r in rows[:12]) else []))

@@ -75,6 +75,14 @@ def add(text, spots, today, trips):
     return trip
 
 
+def add_holiday(text, today, trips):
+    """'06.01-10.01' -> dates without a place, to compare all places. One per chat: new dates replace the old ones."""
+    start, end = parse_dates(text, today)
+    found = {"name": "Holiday", "name_pl": "Urlop", "kind": "vacation", "from": str(start), "to": str(end)}
+    trips[:] = sorted([t for t in trips if t.get("kind") != "vacation"] + [found], key=lambda t: t["from"])
+    return found
+
+
 def remove(text, trips):
     gone = [t for t in trips if plain(text.strip()) and plain(local(t)).startswith(plain(text.strip()))]
     trips[:] = [t for t in trips if t not in gone]
@@ -93,6 +101,11 @@ def command(text, spots, today, trips):
     try:
         if word in ("/wyjazd", "/trip"):
             return say("trip_added", trip=title(add(rest, spots, today, trips)))
+        if word in ("/urlop", "/holiday"):
+            saved = next((t for t in trips if t.get("kind") == "vacation" and t["to"] >= str(today)), None)
+            if rest.strip():
+                saved = add_holiday(rest, today, trips)
+            return say("trip_added", trip=title(saved)) if saved else say("holiday_help")
         if word in ("/wyjazdy", "/trips"):
             current = [title(t) for t in trips if t["to"] >= str(today)]
             return "\n".join(current) if current else say("trip_none")
@@ -100,7 +113,8 @@ def command(text, spots, today, trips):
             gone = remove(rest, trips)
             return say("trip_removed", trip="; ".join(title(t) for t in gone)) if gone else say("trip_none")
     except TripError as err:
-        return say(str(err)) + ("" if str(err) == "trip_help" else "\n" + say("trip_help"))
+        help_ = "holiday_help" if word in ("/urlop", "/holiday") else "trip_help"
+        return say(str(err)) + ("" if str(err) == "trip_help" else "\n" + say(help_))
     return None
 
 
@@ -110,12 +124,43 @@ def middle(values, low=.2, high=.8):
     return values[int(low * (len(values) - 1))], values[round(high * (len(values) - 1))]
 
 
-def outlook(trip, members, today):
-    """What the scenarios say for each day of the trip that is still ahead and within reach."""
-    start, end = max(date.fromisoformat(trip["from"]), today), date.fromisoformat(trip["to"])
+def midnight(day):
+    """The start of a day in Kraków in winter, in UTC."""
+    return rules.at6(day) - timedelta(hours=7)
+
+
+def curves(members, name, start, hours, step=3):
+    """[(time, low, middle, high)] every few hours, from the runs that reach that far."""
+    out = []
+    for t in (start + timedelta(hours=i) for i in range(0, hours + 1, step)):
+        values = sorted(m[name][t] for m in members if t in m[name])
+        if values:
+            low, high = middle(values)
+            out.append((t, low, values[len(values) // 2], high))
+    return out
+
+
+def sky_kind(members, day):
+    """The weather sign for the hours 7 to 16 of a day, as most runs have it."""
+    counts = {}
+    for member in members:
+        rain, temp, cloud = (rules.window(member[v], rules.at6(day), 9) for v in ("precipitation", "temperature_2m", "cloud_cover"))
+        if None in rain or None in temp or None in cloud:
+            continue
+        cover = sum(cloud) / 9
+        wet = sum(rain) >= 1
+        kind = ("rain" if sum(temp) / 9 > 1 else "snowfall") if wet else "sunny" if cover < 30 else "partly cloudy" if cover < 70 else "cloudy"
+        counts[kind] = counts.get(kind, 0) + 1
+    return max(counts, key=counts.get) if counts else "cloudy"
+
+
+def outlook(trip, members, today, before=3):
+    """What the scenarios say for each day of the trip that is still ahead and within reach, and for a few days `before` it."""
+    first, end = date.fromisoformat(trip["from"]), date.fromisoformat(trip["to"])
+    start = max(first - timedelta(days=before), today)
     days, best_morning, covered = [], {}, {}
     for ahead in range((start - today).days, min((end - today).days, REACH) + 1):
-        day = today + timedelta(days=ahead)
+        day, own = today + timedelta(days=ahead), today + timedelta(days=ahead) >= first
         temps, snow, clear, wind, both = [], [], [], [], 0
         for i, member in enumerate(members):
             fresh = rules.member_snow(member, rules.at6(day), 48)
@@ -128,12 +173,17 @@ def outlook(trip, members, today):
             clear.append(sunny)
             wind.append(sum(blow) / 9)
             both += sunny and fresh >= POWDER_CM
-            covered[i] = covered.get(i, 0) + 1
-            best_morning[i] = max(best_morning.get(i, 0), fresh)
-        if snow:
-            days.append({"day": day, "runs": len(snow), "temp": middle(temps), "snow": middle(snow), "clear": sum(clear) / len(clear),
+            if own:
+                covered[i] = covered.get(i, 0) + 1
+                best_morning[i] = max(best_morning.get(i, 0), fresh)
+        new = sorted(s for s in (rules.member_snow(m, midnight(day) + timedelta(hours=23), 24) for m in members) if s is not None)
+        if snow and new:
+            low, high = middle(new)
+            days.append({"day": day, "trip": own, "runs": len(snow), "temp": middle(temps), "snow": middle(snow), "clear": sum(clear) / len(clear),
                          "wind": sorted(wind)[len(wind) // 2], "powder": sum(s >= POWDER_CM for s in snow) / len(snow),
-                         "best": both / len(snow)})
+                         "best": both / len(snow), "new": (low, new[len(new) // 2], high), "sky": sky_kind(members, day)})
     # a run that ends halfway through the trip cannot say "no powder", so only runs that see every shown day are counted
-    whole = [i for i, n in covered.items() if n == len(days)]
-    return {"days": days, "chance": sum(best_morning[i] >= rules.LOUD_CM for i in whole) / len(whole) if whole else None}
+    whole = [i for i, n in covered.items() if n == sum(d["trip"] for d in days)]
+    return {"days": days, "chance": sum(best_morning[i] >= rules.LOUD_CM for i in whole) / len(whole) if whole else None,
+            **{key: curves(members, name, midnight(days[0]["day"]), 24 * len(days)) if days else []
+               for key, name in (("temp", "temperature_2m"), ("wind", "wind"))}}
