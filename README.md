@@ -3,6 +3,9 @@
 Every morning: a Telegram digest and a snow map of tomorrow's ski touring around Kraków, a separate loud alert when
 it is really good, and a trip message when a big storm is heading for the Alps or Făgăraș.
 
+**Made for Kraków.** The places, the snow stations and the maps are chosen for day trips from there: the Tatras, Beskidy,
+Fatras, Low Tatras and Bieszczady. For another city, change `spots.json` and make new maps with `scripts/make_basemap.py`.
+
 It reports snow, not safety. Read the avalanche bulletin yourself before you go.
 
 ## Set up (about 10 minutes)
