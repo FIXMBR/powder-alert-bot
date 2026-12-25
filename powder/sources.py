@@ -148,7 +148,7 @@ def meteoblue(spot, key):
     return series, int(headers.get("mb-credits-accounted") or 8000)
 
 
-# the first has wind speed and gusts as curves; the second, with wind barbs only, is the one known to work with a free key
+# the first has wind speed and gusts as curves; the second has wind barbs only and is the spare. The free key covers both
 CHARTS = ("meteogram_extended", "meteogram_one")
 
 

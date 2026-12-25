@@ -16,8 +16,6 @@ Everything asked for, so nothing gets lost.
 - [ ] After the audit: which message lines to cut or move (numbers in `docs/index.html`).
 - [ ] The forecast half sees only 9 of 24 days with 10+ cm coming. Try other models or lower limits.
 
-- [ ] 26 Dec: check that the free key really gives the new meteoblue chart (`meteogram_extended`).
-
 ## Ideas, waiting for a yes or no
 - [ ] **"Kto jedzie?" poll** in the group after a loud alert.
 - [ ] **What changed since yesterday:** "Kasprowy went from 8 to 15 cm".

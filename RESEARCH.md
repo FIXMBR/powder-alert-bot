@@ -74,6 +74,7 @@ More Polish IMGW stations to find IDs for: Hala Gąsienicowa, Dolina Pięciu Sta
 | `basic-1h,basic-day` ✅ | 8,000 | 7 days: temperature, precipitation, `snowfraction`, probability, `predictability` (%) |
 | `clouds-day` ✅ | 4,000 | sunshine minutes, fog, visibility: "is tomorrow bluebird?" |
 | `trend-day` ✅ | 8,000 | 14 days with spread: early hint for Alps/Romania |
+| `images/meteogram_extended` ✅ | 16,000 (listed) | 7 days with wind speed and gusts as curves; the daily chart since 25 Dec 2026 |
 | `images/meteogram_snow` ✅ | 16,000 (listed) | the snow chart as a PNG, can go straight into Telegram |
 | `snowice-*`, `multimodel-*` ❌ | – | 403: paid plans only |
 
