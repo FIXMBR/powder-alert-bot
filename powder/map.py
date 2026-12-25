@@ -6,7 +6,7 @@ from functools import lru_cache
 import numpy as np
 from PIL import Image
 
-from .draw import AMBER, ASSETS, DIM, NIGHT, OVER, SNOW, SOFT, WHITE, Canvas, ink_on, snow_colour
+from .draw import ASSETS, OVER, T, Canvas, ink_on, snow_colour
 from .texts import say
 
 # box = west, south, east, north. width = final pixels. An inset sits in the lower right corner of its map.
@@ -70,36 +70,36 @@ def draw_panel(name, points, spots):
     height = np.asarray(Image.open(ASSETS / f"{name}_height.png")).astype("float32") * TOP / 255
     shade = np.asarray(Image.open(ASSETS / f"{name}_shade.png")).astype("float32") / 128
     tall = np.clip(height / 2200, 0, 1)[..., None]
-    colour = np.array([24, 34, 50.]) * (1 - tall) + np.array([74, 90, 116.]) * tall
+    colour = np.array(T.GROUND[0], float) * (1 - tall) + np.array(T.GROUND[1], float) * tall
     known = [(*p, 1) for p in points] + [(s["lat"], s["lon"], s["cm"], 4) for s in spots if s["cm"] is not None]
     if known:
         cm = _field(panel, known)
-        stops, colours = zip(*SNOW)
+        stops, colours = zip(*T.SNOW)
         snow = np.stack([np.interp(cm, stops, [c[i] for c in colours]) for i in range(3)], axis=-1)
         low, full = panel["mask"]
         cover = np.clip((height - low) / (full - low), 0, 1) * np.interp(cm, (2, 6, 14), (0, .55, .92))
         colour = colour * (1 - cover[..., None]) + snow * cover[..., None]
-    relief = np.where(shade < 1, shade ** (1.2 if name in ("near", "bieszczady") else .9), 1 + (shade - 1) * .55)[..., None]
+    relief = np.where(shade < 1, shade ** (1.2 if name in ("near", "bieszczady") else .9), 1 + (shade - 1) * .55)[..., None] ** T.RELIEF
     canvas = Canvas(0, 0, image=Image.fromarray(np.clip(colour * relief, 0, 255).astype("uint8")))
 
     for line in borders()[name]:
-        canvas.line([project(panel, *p) for p in line], (150, 166, 190), 1.2)
+        canvas.line([project(panel, *p) for p in line], T.BORDER, 1.2)
     for words, lon, lat in PLACES[name]:
         x, y = project(panel, lon, lat)
-        canvas.disc(x, y, 3, SOFT)
-        canvas.text(x + 9, y, words, 18, SOFT, anchor="lm", halo=NIGHT)
+        canvas.disc(x, y, 3, T.SOFT)
+        canvas.text(x + 9, y, words, 18, T.SOFT, anchor="lm", halo=T.PAPER)
     inset = name in MAPS.values()
     for spot in sorted(spots, key=lambda s: s["cm"] or 0):
         x, y = project(panel, spot["lon"], spot["lat"])
         (dx, dy), r = spot["offset"], 27
-        fill = snow_colour(spot["cm"]) if spot["cm"] is not None else (60, 74, 98)
-        canvas.disc(x, y, r + 4, AMBER if spot.get("weak") else WHITE)
+        fill = snow_colour(spot["cm"]) if spot["cm"] is not None else T.NODATA
+        canvas.disc(x, y, r + 4, T.AMBER if spot.get("weak") else T.RING)
         canvas.disc(x, y, r, fill)
         canvas.text(x, y, "?" if spot["cm"] is None else f"{spot['cm']:.0f}", 30, ink_on(fill), "ExtraBold", "mm")
         if inset:
             continue
         anchor = "lm" if dx > 0 else "rm" if dx < 0 else "ms" if dy < 0 else "mt"
-        canvas.text(x + dx * (r + 12), y + dy * (r + 10), spot["name"], 25, WHITE, "Bold", anchor, halo=NIGHT)
+        canvas.text(x + dx * (r + 12), y + dy * (r + 10), spot["name"], 25, T.INK, "Bold", anchor, halo=T.PAPER)
     return canvas
 
 
@@ -109,27 +109,27 @@ def picture(name, points, spots):
     (width, height), (w, h) = size_of(PANELS[name]), size_of(PANELS[corner])
     inset = draw_panel(corner, points[corner], spots[corner])
     x, y = width - w - 20, height - h - 20
-    main.box(x - 3, y - 3, w + 6, h + 6, SOFT, 6)
+    main.box(x - 3, y - 3, w + 6, h + 6, T.SOFT, 6)
     main.paste(inset.image, x, y)
-    main.text(x + 12, y + 28, say(f"map_{corner}"), 20, WHITE, "Bold", halo=NIGHT)
+    main.text(x + 12, y + 28, say(f"map_{corner}"), 20, T.INK, "Bold", halo=T.PAPER)
     scale(main, *((width - 420, 32) if name == "near" else (24, height - 50)), weak=any(s.get("weak") for s in spots[name] + spots[corner]))
     return main
 
 
 def scale(canvas, x, y, width=330, weak=False):
     """The colours, and what the amber ring means if there is one."""
-    canvas.box(x - 12, y - 14, width + 72, 84 if weak else 52, NIGHT, 10)
+    canvas.box(x - 12, y - 14, width + 72, 84 if weak else 52, T.PAPER, 10)
     stops = [5, 10, 14, 20, 30, 50]
     for i in range(width):
         cm = float(np.interp(i / width, np.linspace(0, 1, len(stops)), stops))
         canvas.box(x + i, y - 4, 1.6, 12, snow_colour(cm))
     for i, cm in enumerate(stops):
-        canvas.text(x + width * i / (len(stops) - 1), y + 28, str(cm), 16, SOFT, "Semibold", "ls" if i == 0 else "ms")
-    canvas.text(x + width + 18, y + 28, "cm", 16, DIM)
+        canvas.text(x + width * i / (len(stops) - 1), y + 28, str(cm), 16, T.SOFT, "Semibold", "ls" if i == 0 else "ms")
+    canvas.text(x + width + 18, y + 28, "cm", 16, T.DIM)
     if weak:
-        canvas.disc(x + 9, y + 50, 9, AMBER)
-        canvas.disc(x + 9, y + 50, 6, NIGHT)
-        canvas.text(x + 26, y + 56, say("weak"), 17, SOFT, "Semibold")
+        canvas.disc(x + 9, y + 50, 9, T.AMBER)
+        canvas.disc(x + 9, y + 50, 6, T.PAPER)
+        canvas.text(x + 26, y + 56, say("weak"), 17, T.SOFT, "Semibold")
 
 
 def render(name, title, points, spots):
@@ -137,7 +137,7 @@ def render(name, title, points, spots):
     body = picture(name, points, spots)
     width, height = size_of(PANELS[name])
     canvas = Canvas(width, height + 112)
-    canvas.text(28, 52, title, 36, WHITE, "Bold")
+    canvas.text(28, 52, title, 36, T.INK, "Bold")
     canvas.paste(body.image, 0, 76)
-    canvas.text(28, height + 101, say("map_credit"), 14, DIM)
+    canvas.text(28, height + 101, say("map_credit"), 14, T.DIM)
     return canvas.jpeg(1440)

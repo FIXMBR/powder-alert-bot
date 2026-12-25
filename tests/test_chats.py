@@ -94,8 +94,15 @@ class Commands(Base):
     def test_settings_show_this_chat_only(self):
         t = self.inbox(says("/wyjazd chopok 06.01-10.01"), says("/alerty"), says("/ustawienia"), says("/ustawienia", FRIEND, GROUP))
         self.assertEqual(t.to(ME)[1], t.to(ME)[2])              # a switch answers with the same overview
-        self.assertEqual(t.to(ME)[2].split("\n")[:4], ["Daily report: on", "Alerts: off", "Look: d, poster", "Trips: Chopok, Wed 6 Jan – Sun 10 Jan"])
-        self.assertEqual(t.to(GROUP)[0].split("\n")[:4], ["Daily report: on", "Alerts: on", "Look: d, poster", "Trips: none"])
+        self.assertEqual(t.to(ME)[2].split("\n")[:4], ["Daily report: on", "Alerts: off", "Look: d, poster", "Theme: dark"])
+        self.assertEqual(t.to(GROUP)[0].split("\n")[:4], ["Daily report: on", "Alerts: on", "Look: d, poster", "Theme: dark"])
+        self.assertIn("Trips: Chopok, Wed 6 Jan – Sun 10 Jan", t.to(ME)[2])
+        self.assertIn("Trips: none", t.to(GROUP)[0])
+
+    def test_theme(self):
+        for words, expected in (("", "light"), ("", "dark"), (" jasny", "light"), (" light", "light"), (" ciemny", "dark")):
+            self.inbox(says(f"/motyw{words}"))
+            self.assertEqual((chats.load()[ME]["theme"], chats.load()[GROUP]["theme"]), (expected, "dark"), words)
 
     def test_chats_saved_before_a_setting_existed(self):
         old = chats.new()

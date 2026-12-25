@@ -1,7 +1,11 @@
+import io
 import unittest
 from datetime import datetime, timedelta
 from unittest import mock
 
+from PIL import Image
+
+from powder import __main__ as bot
 from powder import card, chats, draw, rules, styles, texts
 from powder import map as snow_map
 from tests import test_rules
@@ -55,6 +59,21 @@ class Styles(unittest.TestCase):
         with mock.patch.object(draw.Canvas, "text", lambda c, x, y, words, *a, **k: seen.append(words) or real(c, x, y, words, *a, **k)):
             card.render(facts)
         self.assertIn("No data: TOPR", seen)
+
+    def test_every_picture_in_both_themes(self):
+        self.assertEqual(*(set(draw.THEMES[t]) for t in ("dark", "light")))
+        self.addCleanup(draw.use, "dark")
+        result = self.go()
+        chart = io.BytesIO()
+        Image.new("RGB", (4, 4), "white").save(chart, "PNG")
+        result["meteogram"] = ("", chart.getvalue())
+        with mock.patch.object(bot, "FAR_MAP_CM", 0):
+            for theme, bright in (("light", True), ("dark", False), ("light", True)):       # changing back must not mix them up
+                items = bot.daily(result, "d", theme)
+                self.assertEqual(len(items), 3)
+                for item in items:
+                    corner = Image.open(io.BytesIO(item["photo"][1])).convert("L").getpixel((1, 1))
+                    self.assertEqual(corner > 128, bright)
 
     def test_choice(self):
         chat, other = chats.new(), chats.new()

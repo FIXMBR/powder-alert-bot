@@ -65,4 +65,5 @@ Everything asked for, so nothing gets lost.
 - [x] Meteoblue chart with wind speed and gusts as curves
 - [x] Old base and new snow shown apart, only where a station measures snow
 - [x] Meteoblue chart in dark colours, made here (meteoblue has no dark version)
+- [x] `/motyw`: dark or light pictures, per chat
 - [x] This list

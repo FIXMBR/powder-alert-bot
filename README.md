@@ -81,6 +81,7 @@ Every chat, a person or a group, has its own trips, its own look, its own daily 
 | `/alerty` | powder alerts and big Alps storms on or off |
 | `/wyjazd`, `/wyjazdy`, `/usun` | trips of this chat. Their reports come until the trip is over or removed |
 | `/wersja` | look of the report in this chat |
+| `/motyw` | dark or light pictures in this chat |
 
 - **Groups:** add the bot to a group yourself and it posts there. If somebody else added it, send `/start` in that group.
 - **People:** members of those groups can write to the bot in private. Their daily report starts switched off, as the group has it. Everybody else is turned away.

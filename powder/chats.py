@@ -1,6 +1,6 @@
 """Everybody the bot writes to, a person or a group, each with an own look, own trips, and the daily report and alerts on or off.
 
-Kept in chats.json: {chat id: {"name", "kind", "style", "daily", "alerts", "trips", ...}}. Nothing of one chat is shown in another.
+Kept in chats.json: {chat id: {"name", "kind", "style", "theme", "daily", "alerts", "trips", ...}}. Nothing of one chat is shown in another.
 """
 import json
 import os
@@ -11,7 +11,7 @@ FILE = Path(__file__).resolve().parent.parent / "chats.json"
 
 def new(name="", kind="private", daily=True):
     """alerts = powder alerts and storms far away. alerted = the last day this chat got the loud alert. gone = the bot was removed or blocked there."""
-    return {"name": name, "kind": kind, "style": "d", "daily": daily, "alerts": True, "trips": [], "alerted": None, "gone": False}
+    return {"name": name, "kind": kind, "style": "d", "theme": "dark", "daily": daily, "alerts": True, "trips": [], "alerted": None, "gone": False}
 
 
 def owner():

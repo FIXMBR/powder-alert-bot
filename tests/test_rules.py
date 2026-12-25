@@ -440,7 +440,7 @@ class Map(unittest.TestCase):
         chart.save(raw, "PNG")
         result = Image.open(io.BytesIO(bot.dark(raw.getvalue()))).convert("RGB")
         paper, ink, blue = (result.getpixel((x, 0)) for x in range(3))
-        self.assertEqual(paper, draw.NIGHT)
+        self.assertEqual(paper, draw.THEMES["dark"]["PAPER"])
         self.assertGreater(min(ink), 200)
         self.assertGreater(blue[2] - blue[0], 150)
         with mock.patch("sys.stderr"):
@@ -454,8 +454,8 @@ class Map(unittest.TestCase):
         for points in ([], [(49.2, 20.0, 25)]):
             picture = snow_map.render("near", "a", {"near": points, "bieszczady": []}, {"near": spots, "bieszczady": []})
             self.assertTrue(picture.startswith(b"\xff\xd8"))
-        self.assertEqual([draw.snow_colour(c) for c, _ in draw.SNOW], [rgb for _, rgb in draw.SNOW])
-        self.assertEqual(draw.snow_colour(500), draw.SNOW[-1][1])
+        self.assertEqual([draw.snow_colour(c) for c, _ in draw.T.SNOW], [rgb for _, rgb in draw.T.SNOW])
+        self.assertEqual(draw.snow_colour(500), draw.T.SNOW[-1][1])
 
 
 class Links(unittest.TestCase):

@@ -241,7 +241,7 @@ def run(today, use_meteoblue, with_chart=True, compare=True):
         if not picture and time.time() - made < CHART_OLD_HOURS * 3600:
             picture = CHART.read_bytes()
         if picture:
-            meteogram = ("", dark(picture))   # the chart carries its own title
+            meteogram = ("", picture)         # the chart carries its own title
         elif key and not affordable(CHART_CREDITS):
             errors.append("meteoblue chart: credit limit")      # never leave it out without a word
 
@@ -332,7 +332,7 @@ def report_now(today, chat, chats):
 
 def set_menu():
     """The command menu, the same in private chats and in groups."""
-    menu = [{"command": c, "description": say(f"menu_{c}")} for c in ("raport", "ustawienia", "codziennie", "alerty", "wyjazd", "wyjazdy", "usun", "wersja")]
+    menu = [{"command": c, "description": say(f"menu_{c}")} for c in ("raport", "ustawienia", "codziennie", "alerty", "wyjazd", "wyjazdy", "usun", "wersja", "motyw")]
     token = os.environ["TELEGRAM_BOT_TOKEN"]
     for kind in ("all_private_chats", "all_group_chats"):
         sources.telegram(token, "setMyCommands", {"commands": json.dumps(menu), "scope": json.dumps({"type": kind})})
@@ -380,7 +380,7 @@ def settings(chat, today):
     """/ustawienia: everything that is set in this chat."""
     trips = [my_trips.title(t) for t in chat["trips"] if t["to"] >= str(today)]
     return "\n".join((say("set_daily", state=say("on" if chat["daily"] else "off")), say("set_alerts", state=say("on" if chat["alerts"] else "off")),
-                      say("set_style", letter=chat["style"], style=say("style_" + styles.STYLES[chat["style"]])),
+                      say("set_style", letter=chat["style"], style=say("style_" + styles.STYLES[chat["style"]])), say("set_theme", theme=say(f"theme_{chat['theme']}")),
                       say("set_trips", trips="; ".join(trips) or say("set_none")), "", say("set_change")))
 
 
@@ -390,6 +390,10 @@ def answer(text, chat, spots, today):
     word = my_trips.plain(word.split("@")[0])
     if word in ("/wersja", "/style"):
         return styles.choose(rest, chat)
+    if word in ("/motyw", "/theme"):
+        wish = my_trips.plain(rest[0]) if rest else ""
+        chat["theme"] = "light" if wish in ("light", "jasny") else "dark" if wish in ("dark", "ciemny") else {"dark": "light", "light": "dark"}[chat["theme"]]
+        return settings(chat, today)
     if word in ("/ustawienia", "/settings"):
         return settings(chat, today)
     switch = {"/codziennie": "daily", "/daily": "daily", "/alerty": "alerts", "/alerts": "alerts"}.get(word)
@@ -502,25 +506,33 @@ def messages(result, chat, today, every_day=False):
     if chat["alerts"]:
         out += [{"text": t} for t in result["storms"]]
     if chat["daily"]:
-        out += daily(result, chat["style"])
+        out += daily(result, chat["style"], chat["theme"])
     return out + [{"text": t} for t in trip_reports(chat["trips"], today, result["facts"]["danger"], every_day)]
 
 
-def daily(result, style):
-    """The report itself. Drawn once for each look, however many chats want it."""
+def daily(result, style, theme="dark"):
+    """The report itself. Drawn once for each look and theme, however many chats want it."""
     drawn, facts = result.setdefault("drawn", {}), result["facts"]
-    if style not in drawn:
-        drawn[style] = styles.report(style, facts)
-    if "alps" not in drawn:
-        drawn["alps"] = []
+    try:
+        from . import draw
+        draw.use(theme)
+    except ImportError as err:                  # no Pillow: no pictures of our own, so no theme either
+        print(err, file=sys.stderr)
+    if (style, theme) not in drawn:
+        drawn[style, theme] = styles.report(style, facts)
+    if ("extra", theme) not in drawn:
+        extra = drawn["extra", theme] = []
         if facts["maps"] and any((s["cm"] or 0) >= FAR_MAP_CM for s in facts["maps"]["alps"]["spots"]["alps"] + facts["maps"]["alps"]["spots"]["fagaras"]):
             try:
                 from . import map as snow_map
                 far = facts["maps"]["alps"]
-                drawn["alps"] = [{"photo": ("", snow_map.render("alps", far["title"], far["points"], far["spots"])), "quiet": True}]
+                extra.append({"photo": ("", snow_map.render("alps", far["title"], far["points"], far["spots"])), "quiet": True})
             except (ImportError, OSError, ValueError) as err:
                 print(err, file=sys.stderr)
-    return drawn[style] + drawn["alps"] + ([{"photo": result["meteogram"], "quiet": True}] if result["meteogram"] else [])
+        if result["meteogram"]:
+            words, chart = result["meteogram"]
+            extra.append({"photo": (words, dark(chart) if theme == "dark" else chart), "quiet": True})
+    return drawn[style, theme] + drawn["extra", theme]
 
 
 def main():
