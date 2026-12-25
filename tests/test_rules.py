@@ -191,6 +191,21 @@ class Sources(unittest.TestCase):
         with mock.patch.object(sources, "fetch_json", return_value=(reply, {})):
             self.assertEqual(sources.imgw_snow("x")[0], {date(2026, 12, 21): 54.0})
 
+    def test_chart_with_wind_curves_or_the_plain_one(self):
+        spot, asked = {"lat": 1, "lon": 2, "top": 3, "name": "x"}, []
+
+        def fetch(name, url, **kw):
+            asked.append(url.split("/")[-1].split("?")[0])
+            if asked[-1] in refused:
+                raise sources.SourceError("meteoblue chart: HTTP 403")
+            return b"\x89PNG " + asked[-1].encode(), {}
+        for refused, used in (((), "meteogram_extended"), (("meteogram_extended",), "meteogram_one")):
+            with mock.patch.object(sources, "fetch", fetch):
+                self.assertEqual(sources.meteoblue_chart(spot, "k"), b"\x89PNG " + used.encode())
+        refused = sources.CHARTS
+        with mock.patch.object(sources, "fetch", fetch), self.assertRaises(sources.SourceError):
+            sources.meteoblue_chart(spot, "k")
+
     def test_czech_snow(self):
         def fetch(name, url, **kw):
             if "202601" in url:

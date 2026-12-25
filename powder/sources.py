@@ -148,14 +148,23 @@ def meteoblue(spot, key):
     return series, int(headers.get("mb-credits-accounted") or 8000)
 
 
+# the first has wind speed and gusts as curves; the second, with wind barbs only, is the one known to work with a free key
+CHARTS = ("meteogram_extended", "meteogram_one")
+
+
 def meteoblue_chart(spot, key, language="en"):
-    """Meteoblue's all-in-one chart for a week, from its image service."""
+    """Meteoblue's chart for a week, from its image service: the first of CHARTS that it hands out."""
     query = urllib.parse.urlencode({"lat": spot["lat"], "lon": spot["lon"], "asl": spot["top"], "tz": "Europe/Warsaw",
                                     "windspeed_units": "kmh", "lang": language, "location_name": spot["name"], "apikey": key})
-    body, _ = fetch("meteoblue chart", f"https://my.meteoblue.com/images/meteogram_one?{query}", tries=2)
-    if not body.startswith(b"\x89PNG"):
-        raise SourceError("meteoblue chart: not an image")
-    return body
+    for chart in CHARTS:
+        try:
+            body, _ = fetch("meteoblue chart", f"https://my.meteoblue.com/images/{chart}?{query}", tries=2)
+            if body.startswith(b"\x89PNG"):
+                return body
+            problem = SourceError("meteoblue chart: not an image")
+        except SourceError as err:
+            problem = err
+    raise problem
 
 
 # ---------- measurements ----------
