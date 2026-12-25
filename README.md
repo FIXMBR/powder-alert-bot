@@ -71,13 +71,15 @@ It answers within seconds. In the terminal:
 From 18 days ahead you get a report, every third day at first and every morning in the last week, built from 82 forecast scenarios (31 for the last days). Trips belong to the chat they were written in.
 
 ## Who gets what
-Every chat, a person or a group, has its own trips, its own look and its own daily report. Nothing set in one shows in another.
+Every chat, a person or a group, has its own trips, its own look, its own daily report and alerts. Nothing set in one shows in another.
 
 | | |
 |---|---|
 | `/raport` | the full report now, in the chat that asked |
-| `/codziennie` | daily report on or off. Loud alerts, storms and trips come either way |
-| `/wyjazd`, `/wyjazdy`, `/usun` | trips of this chat |
+| `/ustawienia` | everything that is set in this chat |
+| `/codziennie` | daily report on or off |
+| `/alerty` | powder alerts and big Alps storms on or off |
+| `/wyjazd`, `/wyjazdy`, `/usun` | trips of this chat. Their reports come until the trip is over or removed |
 | `/wersja` | look of the report in this chat |
 
 - **Groups:** add the bot to a group yourself and it posts there. If somebody else added it, send `/start` in that group.

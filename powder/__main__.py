@@ -322,7 +322,7 @@ def report_now(today, chat, chats):
 
 def set_menu():
     """The command menu, the same in private chats and in groups."""
-    menu = [{"command": c, "description": say(f"menu_{c}")} for c in ("raport", "codziennie", "wyjazd", "wyjazdy", "usun", "wersja")]
+    menu = [{"command": c, "description": say(f"menu_{c}")} for c in ("raport", "ustawienia", "codziennie", "alerty", "wyjazd", "wyjazdy", "usun", "wersja")]
     token = os.environ["TELEGRAM_BOT_TOKEN"]
     for kind in ("all_private_chats", "all_group_chats"):
         sources.telegram(token, "setMyCommands", {"commands": json.dumps(menu), "scope": json.dumps({"type": kind})})
@@ -366,16 +366,27 @@ def admit(post, chats):
     return number
 
 
+def settings(chat, today):
+    """/ustawienia: everything that is set in this chat."""
+    trips = [my_trips.title(t) for t in chat["trips"] if t["to"] >= str(today)]
+    return "\n".join((say("set_daily", state=say("on" if chat["daily"] else "off")), say("set_alerts", state=say("on" if chat["alerts"] else "off")),
+                      say("set_style", letter=chat["style"], style=say("style_" + styles.STYLES[chat["style"]])),
+                      say("set_trips", trips="; ".join(trips) or say("set_none")), "", say("set_change")))
+
+
 def answer(text, chat, spots, today):
     """The reply to a command other than /raport. Changes the settings and the trips in `chat`."""
     word, *rest = text.split()
     word = my_trips.plain(word.split("@")[0])
     if word in ("/wersja", "/style"):
         return styles.choose(rest, chat)
-    if word in ("/codziennie", "/daily"):
+    if word in ("/ustawienia", "/settings"):
+        return settings(chat, today)
+    switch = {"/codziennie": "daily", "/daily": "daily", "/alerty": "alerts", "/alerts": "alerts"}.get(word)
+    if switch:
         wish = my_trips.plain(rest[0]) if rest else ""
-        chat["daily"] = True if wish in ("on", "tak", "wl", "wlacz") else False if wish in ("off", "nie", "wyl", "wylacz") else not chat["daily"]
-        return say("daily_on" if chat["daily"] else "daily_off")
+        chat[switch] = True if wish in ("on", "tak", "wl", "wlacz") else False if wish in ("off", "nie", "wyl", "wylacz") else not chat[switch]
+        return settings(chat, today)
     try:
         return my_trips.command(text, spots, today, chat["trips"])
     except SourceError as err:
@@ -436,7 +447,7 @@ def read_inbox(today, wait=0):
                 reply = answer(text, chats[chat], spots, today)
                 people.save(chats)
                 if reply is None and (wanted or word.lower() in ("/start", "/help") or chats[chat]["kind"] == "private"):
-                    reply = say("bot_help", daily=say("on" if chats[chat]["daily"] else "off"))
+                    reply = say("bot_help")
                 if reply:
                     send(message.escape(reply), chat=chat)
         except SourceError as err:              # one chat that cannot be reached must not stop the others
@@ -471,14 +482,15 @@ def deliver(item, chat=None):
 
 
 def messages(result, chat, today, every_day=False):
-    """What one chat gets, in order, as arguments for deliver(). Loud alerts, storms and its trips come even without the daily report."""
+    """What one chat gets, in order, as arguments for deliver(). Alerts and the daily report are switched separately; trips always come."""
     out = []
-    if result["alert"] and chat["alerted"] != str(today):
+    if chat["alerts"] and result["alert"] and chat["alerted"] != str(today):
         emoji, text = result["alert"]
         if emoji:
             out.append({"text": emoji})         # emoji on their own show up huge
         out.append({"text": text})
-    out += [{"text": t} for t in result["storms"]]
+    if chat["alerts"]:
+        out += [{"text": t} for t in result["storms"]]
     if chat["daily"]:
         out += daily(result, chat["style"])
     return out + [{"text": t} for t in trip_reports(chat["trips"], today, result["facts"]["danger"], every_day)]
@@ -573,7 +585,7 @@ def main():
             print(f"{chat['kind']}: {err}", file=sys.stderr)        # the others have theirs; do not repeat it because of one
             send(say("chat_failed", name=message.escape(chat["name"] or number), problem=message.escape(str(err))))
             continue
-        if result["alert"]:
+        if result["alert"] and chat["alerts"]:
             chat["alerted"] = str(today)
             people.save(chats)
         if number == people.owner():

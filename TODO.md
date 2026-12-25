@@ -60,5 +60,6 @@ Everything asked for, so nothing gets lost.
 - [x] No text under the poster and the chart
 - [x] TPN notice removed again, you judge that yourself
 - [x] Everything per person or group: trips, look, daily report on or off (`/codziennie`)
+- [x] `/alerty` turns all alerts off or on, `/ustawienia` shows what is set in a chat
 - [x] Local git repository, with a guard against committing secrets
 - [x] This list

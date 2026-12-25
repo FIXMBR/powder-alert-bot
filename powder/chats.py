@@ -1,6 +1,6 @@
-"""Everybody the bot writes to, a person or a group, each with an own look, own trips and the daily report on or off.
+"""Everybody the bot writes to, a person or a group, each with an own look, own trips, and the daily report and alerts on or off.
 
-Kept in chats.json: {chat id: {"name", "kind", "style", "daily", "trips", ...}}. Nothing of one chat is shown in another.
+Kept in chats.json: {chat id: {"name", "kind", "style", "daily", "alerts", "trips", ...}}. Nothing of one chat is shown in another.
 """
 import json
 import os
@@ -10,8 +10,8 @@ FILE = Path(__file__).resolve().parent.parent / "chats.json"
 
 
 def new(name="", kind="private", daily=True):
-    """alerted = the last day this chat got the loud alert. gone = the bot was removed or blocked there."""
-    return {"name": name, "kind": kind, "style": "d", "daily": daily, "trips": [], "alerted": None, "gone": False}
+    """alerts = powder alerts and storms far away. alerted = the last day this chat got the loud alert. gone = the bot was removed or blocked there."""
+    return {"name": name, "kind": kind, "style": "d", "daily": daily, "alerts": True, "trips": [], "alerted": None, "gone": False}
 
 
 def owner():
@@ -21,7 +21,7 @@ def owner():
 def load():
     """All chats, the owner first. Without a file: the owner and the group named in .env."""
     if FILE.exists():
-        chats = json.loads(FILE.read_text())
+        chats = {number: {**new(), **chat} for number, chat in json.loads(FILE.read_text()).items()}      # new settings get their default
     else:
         group = os.environ.get("TELEGRAM_GROUP_ID")
         chats = {group: new(kind="group")} if group else {}

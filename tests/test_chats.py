@@ -91,6 +91,18 @@ class Commands(Base):
             self.inbox(says(f"/codziennie {word}"))
             self.assertEqual(chats.load()[ME]["daily"], expected, word)
 
+    def test_settings_show_this_chat_only(self):
+        t = self.inbox(says("/wyjazd chopok 06.01-10.01"), says("/alerty"), says("/ustawienia"), says("/ustawienia", FRIEND, GROUP))
+        self.assertEqual(t.to(ME)[1], t.to(ME)[2])              # a switch answers with the same overview
+        self.assertEqual(t.to(ME)[2].split("\n")[:4], ["Daily report: on", "Alerts: off", "Look: d, poster", "Trips: Chopok, Wed 6 Jan – Sun 10 Jan"])
+        self.assertEqual(t.to(GROUP)[0].split("\n")[:4], ["Daily report: on", "Alerts: on", "Look: d, poster", "Trips: none"])
+
+    def test_chats_saved_before_a_setting_existed(self):
+        old = chats.new()
+        del old["alerts"]
+        chats.save({ME: old})
+        self.assertTrue(chats.load()[ME]["alerts"])
+
     def test_strangers_are_turned_away(self):
         t = self.inbox(says("/wyjazd chopok 06.01-10.01", STRANGER), says("/raport", STRANGER), says("/start", STRANGER, "-200"), says("hej", STRANGER))
         self.assertEqual(set(chats.load()), {ME, GROUP})
@@ -100,7 +112,7 @@ class Commands(Base):
 
     def test_somebody_who_wrote_in_the_group_is_let_in_when_telegram_will_not_say(self):
         t = self.inbox(says("/start", FRIEND, GROUP), says("/start", FRIEND), members=())
-        self.assertIn("now off", t.to(FRIEND)[0])
+        self.assertIn("/ustawienia", t.to(FRIEND)[0])
         self.assertFalse(chats.load()[FRIEND]["daily"])         # the group has it already
 
     def test_talk_and_other_bots_are_ignored(self):
@@ -172,6 +184,17 @@ class Reports(Base):
         self.set(GROUP, daily=False)
         self.main()
         self.assertFalse(self.run_.call_args.kwargs["with_chart"])      # nobody would see it, so it is not bought
+
+    def test_without_alerts_the_report_and_trips_still_come(self):
+        self.set(ME, alerts=False)
+        self.assertEqual(self.main().to(ME), ["DIGEST d", "CHART", "TRIP MINE"])
+        self.assertIsNone(chats.load()[ME]["alerted"])
+        self.set(ME, daily=False)
+        t = self.main()
+        self.assertEqual(t.to(ME), ["TRIP MINE"])
+        self.set(GROUP, alerted=None)
+        self.assertIn("ALERT", self.main().to(GROUP))
+        self.assertEqual(self.ask().to(ME)[1:], ["DIGEST d", "CHART", "TRIP MINE"])
 
     def test_alert_comes_once_a_day_to_each_chat(self):
         self.main()
