@@ -41,20 +41,30 @@ def parse_dates(text, today):
     return start, end
 
 
+def known_place(name, spots):
+    """The spot from spots.json with this name, or with a name that starts like this."""
+    wanted = plain(name)
+    if len(wanted) < 3:
+        return None
+    for exact in (True, False):
+        for spot in spots:
+            covers = [c if isinstance(c, str) else c["name"] for c in spot.get("covers", [])]
+            known = [plain(n) for n in (spot["id"], spot["name"], spot.get("name_pl", spot["name"]), *covers)]
+            if wanted in known if exact else any(k.startswith(wanted) for k in known):
+                return spot
+    return None
+
+
 def find_place(text, spots):
     """A spot from spots.json by any of its names, otherwise a town from the geocoder. '2800m' sets the height."""
     height = re.search(r"\b(\d{3,4})\s*m\b", text)
     name = re.sub(r"\b\d{3,4}\s*m\b", "", text).strip()
     if len(name) < 3:
         raise TripError("trip_no_place")
-    wanted, place = plain(name), None
-    for exact in (True, False):
-        for spot in spots:
-            covers = [c if isinstance(c, str) else c["name"] for c in spot.get("covers", [])]
-            known = [plain(n) for n in (spot["id"], spot["name"], spot.get("name_pl", spot["name"]), *covers)]
-            if not place and (wanted in known if exact else any(k.startswith(wanted) for k in known)):
-                place = {k: spot[k] for k in ("name", "name_pl", "lat", "lon", "top", "danger", "page") if k in spot}
-    if not place:
+    spot = known_place(name, spots)
+    if spot:
+        place = {k: spot[k] for k in ("name", "name_pl", "lat", "lon", "top", "danger", "page") if k in spot}
+    else:
         town = sources.geocode(name)
         if not town:
             raise TripError("trip_no_place")

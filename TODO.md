@@ -18,10 +18,11 @@ Everything asked for, so nothing gets lost.
 
 - [ ] In spring: how good were the odds 8 to 14 days ahead? Compare `odds_10cm` in the log with the snow that fell.
 
+- [ ] In spring: go through `data/raw` and the ratings, and correct the limits place by place.
+
 ## Ideas, waiting for a yes or no
 - [ ] **"Kto jedzie?" poll** in the group after a loud alert.
 - [ ] **What changed since yesterday:** "Kasprowy went from 8 to 15 cm".
-- [ ] **How was it?** `/ocena 8` after a day out, to learn which days you really liked.
 - [ ] **Best hours:** when it stops snowing, clears up and the wind drops.
 - [ ] **Storm starts warm, ends cold:** a known sign of good powder. Can be tested on the three winters.
 - [ ] **Weekday or weekend, holidays:** how crowded it will be.
@@ -71,5 +72,6 @@ Everything asked for, so nothing gets lost.
 - [x] Trips as a picture, day by day with three days before, and the meteoblue chart of the place in the last week
 - [x] `/urlop 06.02-10.02`: which of 23 places is likely to be best
 - [x] How often the forecast comes true, by days ahead, on the trip and `/urlop` pictures
+- [x] Every run kept in full in `data/raw`, and `/ocena 8 kasprowy` to say how it really was
 - [x] On GitHub: FIXMBR/powder-alert-bot (public, so nothing personal in it)
 - [x] This list

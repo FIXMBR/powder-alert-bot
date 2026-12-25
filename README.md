@@ -77,6 +77,15 @@ It counts powder days in 51 scenarios: 10 cm or more in 48 h, no gale, no thaw. 
 Places with a thin or unknown base today are not recommended, nor those at avalanche level 4 when you leave within 3 days. It reaches 14 days ahead; dates further
 away are saved and the comparison comes by itself. One holiday per chat; `/usun urlop` removes it. The places are in `spots.json` (`hours` = drive from Kraków, `vacation` = places used only here).
 
+## What it remembers
+To make the bot better after the winter, every run is kept in `data/`:
+
+- `log.jsonl`: one line a day, the summary. `python3 -m powder.compare` reads it.
+- `raw/`: everything the run saw and decided, about 0.3 MB: forecasts hour by hour for all places, 51 scenarios, every snow station, avalanche bulletins, verdicts, alerts and the version of the code.
+- `ratings.jsonl`: `/ocena 8 kasprowy` or `/ocena 3 chopok 26.12 wind crust`, 1 to 10. Without a name, only whether it came from a private chat or a group.
+
+`data/` is a git repository of its own. When it has a remote, the morning run sends the new records there. Use a **private** one. No chats, people or trips are in it.
+
 ## Who gets what
 Every chat, a person or a group, has its own trips, its own look, its own daily report and alerts. Nothing set in one shows in another.
 

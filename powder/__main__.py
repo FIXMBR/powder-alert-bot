@@ -9,7 +9,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from . import chats as people
-from . import message, rules, sources, styles, trips as my_trips, vacation
+from . import message, record, rules, sources, styles, trips as my_trips, vacation
 from .sources import SourceError
 from .texts import day_name, language, local, say, use
 
@@ -165,11 +165,18 @@ def map_data(results, trips, today):
     return out
 
 
-def careful(errors):
-    """A way to call a source that may fail: the problem goes into `errors` and the rest goes on."""
+UNRECORDED = ("meteoblue_chart", "map_data")        # pictures, and what is drawn from thousands of points
+
+
+def careful(errors, seen=None):
+    """A way to call a source that may fail: the problem goes into `errors` and the rest goes on. What it said is kept in `seen`."""
     def attempt(what, *args, default=None):
         try:
-            return what(*args)
+            reply = what(*args)
+            name = getattr(what, "__name__", "?")
+            if seen is not None and name not in UNRECORDED:
+                seen[" ".join([name, *(a for a in args if isinstance(a, str) and a != os.environ.get("METEOBLUE_API_KEY"))])] = reply
+            return reply
         except SourceError as err:
             errors.append(str(err))
         except (ImportError, KeyError, IndexError, TypeError, ValueError, OSError) as err:
@@ -206,7 +213,8 @@ def run(today, use_meteoblue, with_chart=True, compare=True):
     log, errors = read_log(), []
     earlier = next((e for e in log if e["date"] == str(today)), {})
     key = os.environ.get("METEOBLUE_API_KEY") if use_meteoblue else None
-    attempt = careful(errors)
+    seen = {}
+    attempt = careful(errors, seen)
 
     spots = [s for s in config["spots"] if rules.in_season(s, today + timedelta(days=1))]
     forecasts = sources.open_meteo(spots)           # nothing works without this one, so let it fail loudly
@@ -328,7 +336,9 @@ def run(today, use_meteoblue, with_chart=True, compare=True):
     odds = {n: rules.storm_chance(members.get("kasprowy", []), rules.at6(today + timedelta(days=n)), my_trips.POWDER_CM, 48) for n in range(2, 15)}
     entry["odds_10cm"] = {str(n): round(p, 2) for n, p in odds.items() if p is not None}
     entry["calm_wind"] = average([calm_wind])
-    return {"facts": facts, "alert": alert, "storms": storms, "meteogram": meteogram, "entry": entry, "log": log}
+    raw = {"date": today, "errors": errors, "alert": alert, "storms": storms, "calm_wind": calm_wind, "horizon": {s["id"]: h for s, h in far},
+           "places": {r["spot"]["id"]: {k: v for k, v in r.items() if k != "spot"} for r in results}, "forecasts": forecasts, "sources": seen}
+    return {"facts": facts, "raw": raw, "alert": alert, "storms": storms, "meteogram": meteogram, "entry": entry, "log": log}
 
 
 def trip_chart(trip, today):
@@ -439,6 +449,7 @@ def report_now(today, chat, chats):
         return
     for item in messages(result, {**chats[chat], "daily": True, "alerted": None}, today, every_day=True, buy=True):
         deliver(item, chat)
+    record.save(result.get("raw", {}), only_if_old=True)
 
 
 def show_trip(trip, today, chat, theme):
@@ -450,7 +461,7 @@ def show_trip(trip, today, chat, theme):
 
 def set_menu():
     """The command menu, the same in private chats and in groups."""
-    menu = [{"command": c, "description": say(f"menu_{c}")} for c in ("raport", "ustawienia", "codziennie", "alerty", "wyjazd", "urlop", "wyjazdy", "usun", "wersja", "motyw")]
+    menu = [{"command": c, "description": say(f"menu_{c}")} for c in ("raport", "ustawienia", "codziennie", "alerty", "wyjazd", "urlop", "wyjazdy", "usun", "ocena", "wersja", "motyw")]
     token = os.environ["TELEGRAM_BOT_TOKEN"]
     for kind in ("all_private_chats", "all_group_chats"):
         sources.telegram(token, "setMyCommands", {"commands": json.dumps(menu), "scope": json.dumps({"type": kind})})
@@ -512,6 +523,8 @@ def answer(text, chat, spots, today):
         wish = my_trips.plain(rest[0]) if rest else ""
         chat["theme"] = "light" if wish in ("light", "jasny") else "dark" if wish in ("dark", "ciemny") else {"dark": "light", "light": "dark"}[chat["theme"]]
         return settings(chat, today)
+    if word in ("/ocena", "/rate"):
+        return record.rate(rest, spots, today, chat["kind"])
     if word in ("/ustawienia", "/settings"):
         return settings(chat, today)
     switch = {"/codziennie": "daily", "/daily": "daily", "/alerty": "alerts", "/alerts": "alerts"}.get(word)
@@ -719,6 +732,7 @@ def main():
         print(f"\n[dry run: nothing sent, nothing logged; meteoblue credits today {result['entry']['credits']}]")
         return 0
     write_log(result["log"], {**result["entry"], "trips": []})      # credits count even if Telegram fails
+    record.save(result.get("raw", {}))
     for number, chat in chats.items():                              # the owner comes first
         if chat["gone"]:
             continue
@@ -736,6 +750,11 @@ def main():
             people.save(chats)
         if number == people.owner():
             write_log(result["log"], result["entry"])
+    try:
+        record.backup()
+    except OSError as err:
+        print(err, file=sys.stderr)
+        send(say("backup_failed", problem=message.escape(str(err))))
     return 0
 
 

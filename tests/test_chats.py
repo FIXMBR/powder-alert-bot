@@ -1,12 +1,14 @@
+import gzip
 import json
+import subprocess
 import tempfile
 import unittest
-from datetime import date
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from unittest import mock
 
 from powder import __main__ as bot
-from powder import chats, sources, texts
+from powder import chats, record, sources, texts
 
 TODAY = date(2026, 12, 25)
 ME, GROUP, FRIEND, STRANGER = "7", "-100", "8", "666"
@@ -57,6 +59,7 @@ class Base(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.addCleanup(texts.use, "en")
         for patch in (mock.patch.object(chats, "FILE", Path(folder.name) / "chats.json"), mock.patch("sys.stderr"), mock.patch.object(bot, "load_env"), mock.patch.object(bot, "show_trip"),
+                      mock.patch.object(record, "DATA", Path(folder.name) / "data"),
                       mock.patch.dict("os.environ", {"TELEGRAM_BOT_TOKEN": "t", "TELEGRAM_CHAT_ID": ME, "TELEGRAM_GROUP_ID": GROUP, "POWDER_LANGUAGE": "en"})):
             patch.start()
             self.addCleanup(patch.stop)
@@ -80,6 +83,16 @@ class Commands(Base):
         self.assertNotIn("Chopok", " ".join(t.to(GROUP) + t.to(FRIEND)))
         self.assertNotIn("Arlberg", " ".join(t.to(ME) + t.to(FRIEND)))
         self.assertEqual(t.read, [2, 3, 4, 5, 6, 7])
+
+    def test_ratings(self):
+        t = self.inbox(says("/ocena 8 kasprowy"), says("/ocena 10/10 mała fatra wczoraj puch po pas", FRIEND, GROUP), says("/ocena 3 Rohacze 28.12 beton"),
+                       says("/ocena"), says("/ocena 11 chopok"), says("/ocena 5 chopok 31.02"))
+        rows = [json.loads(x) for x in (record.DATA / record.RATINGS).read_text().splitlines()]
+        self.assertEqual([(r["spot"], r["score"], r["day"], r["words"], r["from"]) for r in rows],
+                         [("kasprowy", 8, "2026-12-25", "", "private"), ("mala-fatra", 10, "2026-12-24", "puch po pas", "group"), (None, 3, "2025-12-28", "beton", "private")])
+        self.assertIn("8/10", t.to(ME)[0])
+        self.assertTrue(all(x.startswith("/ocena") for x in t.to(ME)[2:]))
+        self.assertFalse(any(number in str(rows) for number in (FRIEND + '"', GROUP, "Ola", "Ekipa")))
 
     def test_a_new_trip_is_shown_at_once(self):
         def shown():
@@ -192,6 +205,36 @@ class Reports(Base):
                 mock.patch("sys.argv", ["powder"]):
             self.assertEqual(bot.main(), 0)
         return telegram
+
+    def test_every_run_is_recorded(self):
+        noon = datetime(2026, 12, 25, 12)
+        self.result = {**self.result, "raw": {"date": TODAY, "sources": {"imgw_hourly": ({noon: 1.234, noon + timedelta(hours=2): 3}, {})}, "places": {"kasprowy": {"days": {1: {"fresh": None}}}}}}
+        self.main()
+        files = list((record.DATA / "raw").glob("*.json.gz"))
+        self.assertEqual(len(files), 1)
+        kept = json.loads(gzip.decompress(files[0].read_bytes()))
+        self.assertEqual(kept["sources"]["imgw_hourly"][0], {"from": "2026-12-25T12", "hourly": [1.23, None, 3]})
+        self.assertNotIn("MINE", str(kept))
+        files[0].rename(files[0].with_name("2026-12-25T0837.json.gz"))
+        self.ask()                                                      # so soon after, /raport adds nothing
+        self.assertEqual(len(list((record.DATA / "raw").glob("*.json.gz"))), 1)
+
+    def test_backup(self):
+        remote = record.DATA.parent / "remote.git"
+        record.DATA.mkdir()
+        for words in (["init", "-q", "--bare", str(remote)], ["init", "-q", str(record.DATA)], ["-C", str(record.DATA), "remote", "add", "origin", str(remote)],
+                      ["-C", str(record.DATA), "config", "user.name", "x"], ["-C", str(record.DATA), "config", "user.email", "x@x"]):
+            subprocess.run(["git", *words], check=True, capture_output=True)
+        (record.DATA / "before-chats").mkdir()
+        for name in ("log.jsonl", "secret.json", "before-chats/trips.json"):
+            (record.DATA / name).write_text("x")
+        self.main()
+        sent = subprocess.run(["git", "-C", str(remote), "ls-tree", "-r", "--name-only", "main"], capture_output=True, text=True).stdout.split()
+        self.assertEqual([n for n in sent if not n.startswith("raw/")], [".gitignore", "log.jsonl"])
+        subprocess.run(["git", "-C", str(record.DATA), "remote", "set-url", "origin", str(remote) + "-gone"], check=True)
+        t = self.main()
+        self.assertIn("Backup of the records failed", t.to(ME)[-1])
+        self.assertNotIn("Backup", " ".join(t.to(GROUP)))
 
     def test_group_gets_everything_but_my_trips(self):
         self.set(GROUP, style="b", trips=[{"name": "OURS"}])
