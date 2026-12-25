@@ -1,14 +1,11 @@
-"""Your own trips: "/wyjazd chopok 06.01-10.01" in Telegram, or --add-trip in the terminal. Kept in trips.json."""
-import json
+"""The trips of one chat: "/wyjazd chopok 06.01-10.01" in Telegram, or --add-trip in the terminal. Kept in chats.json."""
 import re
 import unicodedata
 from datetime import date, timedelta
-from pathlib import Path
 
 from . import rules, sources
 from .texts import day_name, local, say
 
-FILE = Path(__file__).resolve().parent.parent / "trips.json"
 REACH = 18              # days ahead that the ensembles can say something about
 POWDER_CM = 10
 CLEAR = 50              # % of cloud: below this the day counts as clear
@@ -16,14 +13,6 @@ CLEAR = 50              # % of cloud: below this the day counts as clear
 
 class TripError(ValueError):
     """Carries a key of texts.py."""
-
-
-def load():
-    return json.loads(FILE.read_text()) if FILE.exists() else []
-
-
-def save(trips):
-    FILE.write_text(json.dumps(trips, ensure_ascii=False, indent=2) + "\n")
 
 
 def plain(text):
@@ -75,20 +64,20 @@ def find_place(text, spots):
     return place
 
 
-def add(text, spots, today):
-    """'chopok 06.01-10.01' -> the saved trip."""
+def add(text, spots, today, trips):
+    """'chopok 06.01-10.01' -> the trip, now also in the list `trips`."""
     match = re.fullmatch(r"\s*(.+?)\s+(\d[\d.]*\s*[-–]\s*\d[\d.]*)\s*", text)
     if not match:
         raise TripError("trip_help")
     start, end = parse_dates(match[2], today)
     trip = {**find_place(match[1], spots), "from": str(start), "to": str(end)}
-    save(sorted([t for t in load() if (t["name"], t["from"]) != (trip["name"], trip["from"])] + [trip], key=lambda t: t["from"]))
+    trips[:] = sorted([t for t in trips if (t["name"], t["from"]) != (trip["name"], trip["from"])] + [trip], key=lambda t: t["from"])
     return trip
 
 
-def remove(text):
-    gone = [t for t in load() if plain(text.strip()) and plain(local(t)).startswith(plain(text.strip()))]
-    save([t for t in load() if t not in gone])
+def remove(text, trips):
+    gone = [t for t in trips if plain(text.strip()) and plain(local(t)).startswith(plain(text.strip()))]
+    trips[:] = [t for t in trips if t not in gone]
     return gone
 
 
@@ -97,22 +86,22 @@ def title(trip):
     return f"{local(trip)}, {day_name(start)} – {day_name(end)}"
 
 
-def command(text, spots, today):
-    """The answer to one Telegram message, or None if it is not a command for us."""
+def command(text, spots, today, trips):
+    """The answer to a command about trips, or None if it is another command. Changes the list `trips`."""
     word, _, rest = text.strip().partition(" ")
     word = plain(word.split("@")[0])
     try:
         if word in ("/wyjazd", "/trip"):
-            return say("trip_added", trip=title(add(rest, spots, today)))
+            return say("trip_added", trip=title(add(rest, spots, today, trips)))
         if word in ("/wyjazdy", "/trips"):
-            current = [title(t) for t in load() if t["to"] >= str(today)]
+            current = [title(t) for t in trips if t["to"] >= str(today)]
             return "\n".join(current) if current else say("trip_none")
         if word in ("/usun", "/remove"):
-            gone = remove(rest)
+            gone = remove(rest, trips)
             return say("trip_removed", trip="; ".join(title(t) for t in gone)) if gone else say("trip_none")
     except TripError as err:
         return say(str(err)) + ("" if str(err) == "trip_help" else "\n" + say("trip_help"))
-    return say("bot_help") if word.startswith("/") else None
+    return None
 
 
 def middle(values, low=.2, high=.8):

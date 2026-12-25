@@ -22,7 +22,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from powder import __main__ as bot, rules, sources, styles, trips      # noqa: E402
+from powder import __main__ as bot, chats, rules, sources, styles      # noqa: E402
 
 DATA = ROOT / "research" / "backtest" / "data"
 ARCHIVE = "https://historical-forecast-api.open-meteo.com/v1/forecast?"
@@ -120,9 +120,8 @@ def replay(day, measured, with_map=True):
         "imgw_snow": lambda station: ({d: v for d, v in depth[station].items() if d <= day and v < 900}, {}),
         "imgw_hourly": lambda station: (known(wind), known(temp))}
     with mock.patch.multiple(sources, **fakes), mock.patch.object(bot, "read_log", return_value=[]), \
-            mock.patch.object(trips, "load", return_value=[]), \
             (mock.patch.object(bot, "map_data", lambda *a: None) if not with_map else mock.patch.object(bot, "LOG", bot.LOG)):
-        return bot.run(day, use_meteoblue=False, with_chart=False, every_day=True)
+        return bot.run(day, use_meteoblue=False, with_chart=False)
 
 
 def main():
@@ -136,8 +135,7 @@ def main():
     measured = measurements()
     for day in args.days:
         result = replay(day, measured, not args.no_map)
-        with mock.patch.object(styles, "current", return_value=args.style):
-            items = bot.public_messages(result)
+        items = bot.messages(result, {**chats.new(), "style": args.style}, day)
         print(f"\n######## {day}")
         for n, item in enumerate(items):
             if "photo" in item:

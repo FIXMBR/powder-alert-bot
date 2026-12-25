@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 from powder import __main__ as bot
-from powder import message, rules, sources, texts
+from powder import chats, message, rules, sources, texts
 
 TODAY = date(2026, 1, 10)
 KASPROWY = {"id": "kasprowy", "name": "Kasprowy", "top": 1987, "lat": 49.232, "lon": 19.982}
@@ -250,7 +250,6 @@ class WholeRun(unittest.TestCase):
                  "meteoblue": self.mb, "meteoblue_chart": mock.Mock(return_value=b"png", __name__="chart")}
         self.chart = fakes["meteoblue_chart"]
         with mock.patch.multiple(sources, **fakes), mock.patch.object(bot, "read_log", return_value=list(log)), \
-                mock.patch.object(bot.my_trips, "load", return_value=[]), \
                 mock.patch.object(bot, "CHART", folder / "chart.png"), mock.patch.object(bot, "EXTRA", folder / "extra.json"), \
                 mock.patch.dict("os.environ", {"METEOBLUE_API_KEY": key, "POWDER_LANGUAGE": self.language}):
             return bot.run(TODAY, True, compare=compare)
@@ -398,11 +397,10 @@ class WholeRun(unittest.TestCase):
             self.assertNotIn("No powder", words(r["facts"]))
 
     def test_each_chat_gets_the_alert_once_a_day(self):
-        r = self.go(log=[{"date": str(TODAY), "alert": True, "credits": 8000}])
-        self.assertEqual((r["owner_alerted"], r["group_alerted"]), (True, False))
-        texts_for = lambda seen: [m.get("text") for m in bot.public_messages(r, seen)]     # noqa: E731
-        self.assertNotIn(r["alert"][1], texts_for(True))
-        self.assertIn(r["alert"][1], texts_for(False))
+        r = self.go()
+        for alerted, expected in ((None, True), (str(TODAY - timedelta(days=1)), True), (str(TODAY), False)):
+            out = bot.messages(r, {**chats.new(), "alerted": alerted}, TODAY)
+            self.assertEqual(r["alert"][1] in [m.get("text") for m in out], expected)
 
     def test_credit_limits(self):
         self.go(log=[{"date": "2026-01-01", "credits": bot.CREDITS_TOTAL}])

@@ -1,11 +1,8 @@
-import json
-import tempfile
 import unittest
 from datetime import datetime, timedelta
-from pathlib import Path
 from unittest import mock
 
-from powder import card, draw, rules, styles, texts
+from powder import card, chats, draw, rules, styles, texts
 from powder import map as snow_map
 from tests import test_rules
 from tests.test_rules import TODAY
@@ -60,13 +57,11 @@ class Styles(unittest.TestCase):
         self.assertIn("No data: TOPR", seen)
 
     def test_choice(self):
-        with tempfile.TemporaryDirectory() as folder, mock.patch.object(styles, "FILE", Path(folder) / "settings.json"):
-            self.assertEqual(styles.current(), "a")
-            self.assertIn("/wersja d", styles.choose([]))
-            self.assertIn("/wersja d", styles.choose(["x"]))
-            styles.choose(["B"])
-            self.assertEqual(styles.current(), "b")
-            self.assertEqual(json.loads(styles.FILE.read_text()), {"style": "b"})
+        chat, other = chats.new(), chats.new()
+        for words in ([], ["x"]):
+            self.assertIn("/wersja d", styles.choose(words, chat))
+        styles.choose(["B"], chat)
+        self.assertEqual((chat["style"], other["style"]), ("b", "d"))
 
 
 if __name__ == "__main__":

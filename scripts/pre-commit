@@ -1,0 +1,34 @@
+#!/usr/bin/env python3
+"""Refuses a commit that contains a secret or a chat id. Install: cp scripts/pre-commit .git/hooks/ && chmod +x .git/hooks/pre-commit"""
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+
+def git(*args):
+    return subprocess.run(["git", *args], capture_output=True, check=True).stdout
+
+
+private = {".env", "chats.json", "trips.json", "settings.json"}
+values = {}
+if Path(".env").exists():
+    values = {v.strip().strip("\"'").lstrip("-"): k for k, v in (x.split("=", 1) for x in Path(".env").read_text().splitlines() if "=" in x and not x.startswith("#"))}
+if Path("chats.json").exists():
+    for chat, about in json.loads(Path("chats.json").read_text()).items():
+        values.update({i.lstrip("-"): "a chat id" for i in [chat, *about.get("members", [])]})
+values = {v: k for v, k in values.items() if len(v) >= 6}
+token = re.compile(rb"\b\d{8,10}:[A-Za-z0-9_-]{35}\b")          # what a Telegram token looks like
+
+problems = []
+for name in filter(None, git("diff", "--cached", "--name-only", "--diff-filter=d", "-z").decode().split("\0")):
+    if Path(name).name in private or name.startswith("data/"):
+        problems.append(f"{name}: private file")
+    body = git("show", f":{name}")
+    problems += [f"{name}: contains {what}" for value, what in values.items() if value.encode() in body]
+    if token.search(body):
+        problems.append(f"{name}: contains something like a Telegram token")
+if problems:
+    print("Commit refused:\n  " + "\n  ".join(sorted(set(problems))), file=sys.stderr)
+    sys.exit(1)

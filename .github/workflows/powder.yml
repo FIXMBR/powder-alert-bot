@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write     # the run commits data/log.jsonl and trips.json
+  contents: write     # the run commits data/log.jsonl and chats.json (keep the repository private)
 
 concurrency: powder
 
@@ -37,5 +37,5 @@ jobs:
         run: |
           git config user.name "powder-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          for f in data/log.jsonl trips.json; do [ ! -f "$f" ] || git add "$f"; done
+          for f in data/log.jsonl chats.json; do [ ! -f "$f" ] || git add -f "$f"; done
           git diff --cached --quiet || { git commit -m "log $(date -u +%F)"; git push; }

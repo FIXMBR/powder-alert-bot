@@ -39,11 +39,11 @@ GitHub (steps 4 to 6 above) is the alternative. Do not use both, or everything a
 | `python3 -m unittest` | tests |
 
 ## The report right now
-`/raport` in your private chat with the bot. Only you get it. The meteoblue chart comes with it: it is bought once a day, by whichever report comes first, and then used again. The commands are in the chat's menu
+`/raport` in Telegram. It comes to the chat that asked. The meteoblue chart comes with it: it is bought once a day, by whichever report comes first, and then used again. The commands are in the chat's menu
 (`python3 -m powder --set-menu` puts them there).
 
 ## Four looks of the report
-`/wersja d` (or a, b, c) in Telegram. It applies to you and the group, from the next report on.
+`/wersja d` (or a, b, c) in Telegram. It applies to the chat it is written in, from the next report on.
 
 | | |
 |---|---|
@@ -68,14 +68,26 @@ Write to the bot in Telegram:
 
 It answers within seconds. In the terminal:
 `python3 -m powder --add-trip "chopok 06.01-10.01"`. Any place works; for a town, add the height you will ski at.
-From 18 days ahead you get a report, every third day at first and every morning in the last week, built from 82 forecast scenarios (31 for the last days). Trips are in `trips.json`.
+From 18 days ahead you get a report, every third day at first and every morning in the last week, built from 82 forecast scenarios (31 for the last days). Trips belong to the chat they were written in.
 
-## Group chat (optional)
-1. Add the bot to the group, then run `python3 -m powder --chat-id`. The group's number starts with a minus.
-2. Put it in `.env` as `TELEGRAM_GROUP_ID=...`, and on GitHub as a secret.
+## Who gets what
+Every chat, a person or a group, has its own trips, its own look and its own daily report. Nothing set in one shows in another.
 
-The group gets the powder alerts, the map, the digest and the big Alps storms. Your trip reports and the answers to
-commands go only to your private chat, and `/wyjazd` typed in the group is ignored. Leave `TELEGRAM_CHAT_ID` as your own.
+| | |
+|---|---|
+| `/raport` | the full report now, in the chat that asked |
+| `/codziennie` | daily report on or off. Loud alerts, storms and trips come either way |
+| `/wyjazd`, `/wyjazdy`, `/usun` | trips of this chat |
+| `/wersja` | look of the report in this chat |
+
+- **Groups:** add the bot to a group yourself and it posts there. If somebody else added it, send `/start` in that group.
+- **People:** members of those groups can write to the bot in private. Their daily report starts switched off, as the group has it. Everybody else is turned away.
+- In a group, anybody can use the commands.
+
+All of it is kept in `chats.json`, which never goes into git. `.env` needs only your own `TELEGRAM_CHAT_ID`.
+
+## Git
+`cp scripts/pre-commit .git/hooks/ && chmod +x .git/hooks/pre-commit` makes git refuse a commit with a key, a token or a chat id in it.
 
 ## When does it alert?
 - **Loud:** 🚨 14 cm or more by tomorrow morning, 🚨🔥 20 or more, with no thaw and enough base.

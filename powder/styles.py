@@ -1,30 +1,20 @@
-"""Four looks of the same report. The choice ("/wersja d" in Telegram) is kept in settings.json."""
-import json
+"""Four looks of the same report. Each chat has its own, chosen with "/wersja d" in Telegram."""
 import re
-from pathlib import Path
 
 from . import message
 from .texts import say
 
-FILE = Path(__file__).resolve().parent.parent / "settings.json"
 STYLES = {"a": "full", "b": "short", "c": "story", "d": "card"}
 WORDS = {"a": message.tables, "b": message.brief, "c": message.story}
 CAPTION = 1024          # Telegram's limit for the text under a picture, without the tags
 
 
-def current():
-    try:
-        return json.loads(FILE.read_text()).get("style", "a")
-    except (OSError, ValueError):
-        return "a"
-
-
-def choose(words):
-    """The answer to /wersja."""
+def choose(words, chat):
+    """The answer to /wersja, which changes the look in this chat only."""
     letter = words[0].lower() if words else ""
     if letter not in STYLES:
-        return say("style_help", now=current())
-    FILE.write_text(json.dumps({"style": letter}) + "\n")
+        return say("style_help", now=chat["style"])
+    chat["style"] = letter
     return say("style_set", style=say("style_" + STYLES[letter]))
 
 

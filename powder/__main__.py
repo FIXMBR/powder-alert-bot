@@ -8,6 +8,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from . import chats as people
 from . import message, rules, sources, styles, trips as my_trips
 from .sources import SourceError
 from .texts import day_name, language, local, say, use
@@ -138,7 +139,7 @@ def map_data(results, trips, today):
     return out
 
 
-def run(today, use_meteoblue, with_chart=True, every_day=False, compare=True):
+def run(today, use_meteoblue, with_chart=True, compare=True):
     config = load_config()
     log, errors = read_log(), []
     earlier = next((e for e in log if e["date"] == str(today)), {})
@@ -282,18 +283,16 @@ def run(today, use_meteoblue, with_chart=True, every_day=False, compare=True):
         entry["forecast"] = earlier["forecast"]
     entry["horizon"] = [{"spot": s["id"], "chance": round(h["chance"], 2), "first": str(h["first"]), "last": str(h["last"])} for s, h in far if h]
     entry["calm_wind"] = average([calm_wind])
-    entry["group_alert"] = earlier.get("group_alert", False)
-    return {"facts": facts, "alert": alert, "storms": storms, "meteogram": meteogram, "my_trips": trip_reports(today, danger, every_day),
-            "owner_alerted": earlier.get("alert", False), "group_alerted": entry["group_alert"], "entry": entry, "log": log}
+    return {"facts": facts, "alert": alert, "storms": storms, "meteogram": meteogram, "entry": entry, "log": log}
 
 
-def trip_reports(today, danger, every_day=True):
-    """One private message for each trip of the user that is not over yet. Problems stay in it too.
+def trip_reports(trips, today, danger, every_day=True):
+    """One message for each trip of one chat that is not over yet. Problems stay in it too.
 
     More than a week ahead little changes from day to day, so then it comes every third day.
     """
     out = []
-    for trip in my_trips.load():
+    for trip in trips:
         if trip["to"] < str(today):
             continue
         away = (date.fromisoformat(trip["from"]) - today).days
@@ -309,52 +308,141 @@ def trip_reports(today, danger, every_day=True):
     return out
 
 
-def report_now(today):
-    """/raport: a fresh report for the owner alone. The log and the group are left alone; the chart is bought only if there is none from today."""
-    send(say("report_wait"))
+def report_now(today, chat, chats):
+    """/raport: a fresh report for the chat that asked. The log is left alone; the chart is bought only if there is none from today."""
+    send(say("report_wait"), chat=chat)
     try:
-        result = run(today, use_meteoblue=True, every_day=True, compare=False)
-    except Exception as err:                    # whatever happens, the owner gets an answer
-        send(f"🔧 {say('failed')}: {message.escape(str(err) if isinstance(err, SourceError) else type(err).__name__)}")
+        result = run(today, use_meteoblue=True, compare=False)
+    except Exception as err:                    # whatever happens, there is an answer
+        send(f"🔧 {say('failed')}: {message.escape(str(err) if isinstance(err, SourceError) else type(err).__name__)}", chat=chat)
         return
-    for item in public_messages(result) + [{"text": t} for t in result["my_trips"]]:
-        deliver(item)
+    for item in messages(result, {**chats[chat], "daily": True, "alerted": None}, today, every_day=True):
+        deliver(item, chat)
 
 
 def set_menu():
-    """The command menu, in the owner's private chat only."""
-    menu = [{"command": c, "description": say(f"menu_{c}")} for c in ("raport", "wersja", "wyjazd", "wyjazdy", "usun")]
-    sources.telegram(os.environ["TELEGRAM_BOT_TOKEN"], "setMyCommands", {
-        "commands": json.dumps(menu), "scope": json.dumps({"type": "chat", "chat_id": int(os.environ["TELEGRAM_CHAT_ID"])})})
+    """The command menu, the same in private chats and in groups."""
+    menu = [{"command": c, "description": say(f"menu_{c}")} for c in ("raport", "codziennie", "wyjazd", "wyjazdy", "usun", "wersja")]
+    token = os.environ["TELEGRAM_BOT_TOKEN"]
+    for kind in ("all_private_chats", "all_group_chats"):
+        sources.telegram(token, "setMyCommands", {"commands": json.dumps(menu), "scope": json.dumps({"type": kind})})
+    # the owner once had a menu of their own, which would hide this one
+    sources.telegram(token, "deleteMyCommands", {"scope": json.dumps({"type": "chat", "chat_id": int(people.owner())})})
+
+
+def is_member(user, chats):
+    """Is this person in one of our groups? If Telegram will not say, whoever has used a command there counts."""
+    for group, chat in people.groups(chats).items():
+        try:
+            found = sources.telegram(os.environ["TELEGRAM_BOT_TOKEN"], "getChatMember", {"chat_id": group, "user_id": user})["result"]
+        except SourceError:
+            if user in chat.get("members", []):
+                return True
+            continue
+        if found["status"] in ("creator", "administrator", "member") or found.get("is_member"):
+            return True
+    return False
+
+
+def admit(post, chats):
+    """The id of the chat a command came from, or None if the bot does not work there.
+
+    Works for the owner, for groups the owner chose, and for members of those groups in private.
+    """
+    chat, sender = post["chat"], str(post.get("from", {}).get("id", ""))
+    number, group = str(chat["id"]), "group" in chat.get("type", "")
+    name = chat.get("title") or chat.get("first_name") or ""
+    if number not in chats or chats[number]["gone"]:
+        if group and sender != people.owner():
+            return None
+        if not group and number != people.owner() and not is_member(sender, chats):
+            send(say("members_only"), chat=number)
+            return None
+        # people have the daily report in the group already, so in private it starts switched off
+        chats.setdefault(number, people.new(kind="group" if group else "private", daily=group))["gone"] = False
+    chats[number]["name"] = name or chats[number]["name"]
+    if group and sender and sender not in chats[number].setdefault("members", []):
+        chats[number]["members"].append(sender)
+    return number
+
+
+def answer(text, chat, spots, today):
+    """The reply to a command other than /raport. Changes the settings and the trips in `chat`."""
+    word, *rest = text.split()
+    word = my_trips.plain(word.split("@")[0])
+    if word in ("/wersja", "/style"):
+        return styles.choose(rest, chat)
+    if word in ("/codziennie", "/daily"):
+        wish = my_trips.plain(rest[0]) if rest else ""
+        chat["daily"] = True if wish in ("on", "tak", "wl", "wlacz") else False if wish in ("off", "nie", "wyl", "wylacz") else not chat["daily"]
+        return say("daily_on" if chat["daily"] else "daily_off")
+    try:
+        return my_trips.command(text, spots, today, chat["trips"])
+    except SourceError as err:
+        return f"{say('broken')}: {err}"
+
+
+def moved(update, chats):
+    """The bot was added to a chat or removed from one."""
+    chat, status = update["chat"], update["new_chat_member"]["status"]
+    number, name = str(chat["id"]), message.escape(chat.get("title", ""))
+    if status in ("left", "kicked"):
+        if number in chats:
+            chats[number]["gone"] = True
+    elif number in chats and not chats[number]["gone"]:
+        pass                                    # only its rights changed
+    elif "group" not in chat.get("type", ""):
+        if number in chats:
+            chats[number]["gone"] = False
+    elif str(update.get("from", {}).get("id")) == people.owner():
+        chats.setdefault(number, people.new(kind="group"))["gone"] = False
+        chats[number]["name"] = chat.get("title", "")
+        send(say("group_joined", name=name))
+    else:
+        send(say("group_added", name=name))
 
 
 def read_inbox(today, wait=0):
-    """Answers the commands sent to the bot since last time. Only the owner's private chat counts, never a group.
+    """Answers the commands sent to the bot since last time, each in the chat it came from.
 
     `wait` = seconds to hold the line open, so that an answer comes at once.
     """
-    token, chat = os.environ["TELEGRAM_BOT_TOKEN"], os.environ["TELEGRAM_CHAT_ID"]
+    token = os.environ["TELEGRAM_BOT_TOKEN"]
     updates = sources.telegram(token, "getUpdates", {"timeout": wait})["result"]
-    spots = load_config()["spots"]
+    spots, chats, me = load_config()["spots"], people.load(), None
     for update in updates:
-        post = update.get("message") or {}
-        mine = str(post.get("chat", {}).get("id")) == chat and post.get("text")
         # tell Telegram this one is done first, so a crash does not repeat it
         sources.telegram(token, "getUpdates", {"offset": update["update_id"] + 1, "limit": 1, "timeout": 0})
-        if mine and post["text"].split()[0].split("@")[0].lower() in ("/raport", "/report"):
-            report_now(today)
-        elif mine and post["text"].split()[0].split("@")[0].lower() in ("/wersja", "/style"):
-            send(styles.choose(post["text"].split()[1:]))
-        elif mine:
-            try:
-                answer = my_trips.command(post["text"], spots, today)
-            except SourceError as err:
-                answer = f"{say('broken')}: {err}"
-            if answer:
-                send(message.escape(answer))
-        joined = update.get("my_chat_member") or {}
-        if joined.get("new_chat_member", {}).get("status") in ("member", "administrator") and "group" in joined["chat"]["type"]:
-            send(say("group_joined", name=message.escape(joined["chat"].get("title", "")), id=joined["chat"]["id"]))
+        post = update.get("message") or {}
+        text = post.get("text") or ""
+        try:
+            if update.get("my_chat_member"):
+                moved(update["my_chat_member"], chats)
+            elif post.get("migrate_to_chat_id") and str(post["chat"]["id"]) in chats:       # Telegram gives a growing group a new id
+                chats[str(post["migrate_to_chat_id"])] = chats.pop(str(post["chat"]["id"]))
+            elif text.startswith("/"):
+                word, _, wanted = text.split()[0].partition("@")
+                if wanted and me is None:
+                    me = sources.telegram(token, "getMe")["result"]["username"].lower()
+                if wanted and wanted.lower() != me:
+                    continue                    # meant for another bot in the group
+                chat = admit(post, chats)
+                if chat is None:
+                    continue
+                if word.lower() in ("/raport", "/report"):
+                    people.save(chats)
+                    report_now(today, chat, chats)
+                    continue
+                reply = answer(text, chats[chat], spots, today)
+                people.save(chats)
+                if reply is None and (wanted or word.lower() in ("/start", "/help") or chats[chat]["kind"] == "private"):
+                    reply = say("bot_help", daily=say("on" if chats[chat]["daily"] else "off"))
+                if reply:
+                    send(message.escape(reply), chat=chat)
+        except SourceError as err:              # one chat that cannot be reached must not stop the others
+            print(err, file=sys.stderr)
+        finally:
+            people.save(chats)
 
 
 def send(text=None, photo=None, chat=None, quiet=False):
@@ -382,29 +470,35 @@ def deliver(item, chat=None):
             send(words, chat=chat)
 
 
-def public_messages(result, alerted=False):
-    """What everybody gets, in order, as arguments for send(). The owner's trips are never in here.
-
-    alerted = this chat has had today's loud alert already.
-    """
-    out, facts = [], result["facts"]
-    if result["alert"] and not alerted:
+def messages(result, chat, today, every_day=False):
+    """What one chat gets, in order, as arguments for deliver(). Loud alerts, storms and its trips come even without the daily report."""
+    out = []
+    if result["alert"] and chat["alerted"] != str(today):
         emoji, text = result["alert"]
         if emoji:
             out.append({"text": emoji})         # emoji on their own show up huge
         out.append({"text": text})
     out += [{"text": t} for t in result["storms"]]
-    out += styles.report(styles.current(), facts)
-    if facts["maps"] and any((s["cm"] or 0) >= FAR_MAP_CM for s in facts["maps"]["alps"]["spots"]["alps"] + facts["maps"]["alps"]["spots"]["fagaras"]):
-        try:
-            from . import map as snow_map
-            far = facts["maps"]["alps"]
-            out.append({"photo": ("", snow_map.render("alps", far["title"], far["points"], far["spots"])), "quiet": True})
-        except (ImportError, OSError, ValueError) as err:
-            print(err, file=sys.stderr)
-    if result["meteogram"]:
-        out.append({"photo": result["meteogram"], "quiet": True})
-    return out
+    if chat["daily"]:
+        out += daily(result, chat["style"])
+    return out + [{"text": t} for t in trip_reports(chat["trips"], today, result["facts"]["danger"], every_day)]
+
+
+def daily(result, style):
+    """The report itself. Drawn once for each look, however many chats want it."""
+    drawn, facts = result.setdefault("drawn", {}), result["facts"]
+    if style not in drawn:
+        drawn[style] = styles.report(style, facts)
+    if "alps" not in drawn:
+        drawn["alps"] = []
+        if facts["maps"] and any((s["cm"] or 0) >= FAR_MAP_CM for s in facts["maps"]["alps"]["spots"]["alps"] + facts["maps"]["alps"]["spots"]["fagaras"]):
+            try:
+                from . import map as snow_map
+                far = facts["maps"]["alps"]
+                drawn["alps"] = [{"photo": ("", snow_map.render("alps", far["title"], far["points"], far["spots"])), "quiet": True}]
+            except (ImportError, OSError, ValueError) as err:
+                print(err, file=sys.stderr)
+    return drawn[style] + drawn["alps"] + ([{"photo": result["meteogram"], "quiet": True}] if result["meteogram"] else [])
 
 
 def main():
@@ -431,7 +525,9 @@ def main():
     today = datetime.now(ZoneInfo("Europe/Warsaw")).date()
     spots = load_config()["spots"]
     if args.add_trip:
-        print(my_trips.command(f"/trip {args.add_trip}", spots, today))
+        chats = people.load()
+        print(my_trips.command(f"/trip {args.add_trip}", spots, today, chats[people.owner()]["trips"]))
+        people.save(chats)
         return 0
     if args.set_menu:
         set_menu()
@@ -448,35 +544,40 @@ def main():
             read_inbox(today)
         except SourceError as err:
             print(err, file=sys.stderr)
+    chats = people.load()
+    wanted = any(c["daily"] and not c["gone"] for c in chats.values())      # no chart if nobody is going to see it
     try:
-        result = run(today, not args.no_meteoblue, with_chart=not args.dry_run)
+        result = run(today, not args.no_meteoblue, with_chart=wanted and not args.dry_run)
     except Exception as err:
         if not args.dry_run:
             send(f"🔧 {say('failed')}: {message.escape(str(err) if isinstance(err, SourceError) else type(err).__name__)}")
         raise
 
-    public = public_messages(result, alerted=result["owner_alerted"])
     if args.dry_run:
-        for number, item in enumerate((m for m in public if "photo" in m), 1):
+        out = messages(result, {**chats[people.owner()], "alerted": None}, today)
+        for number, item in enumerate((m for m in out if "photo" in m), 1):
             (ROOT / f"picture{number}.jpg").write_bytes(item["photo"][1])
-        print("\n\n---------- next message ----------\n\n".join([m["text"] if "text" in m else f"[picture] {m['photo'][0]}" for m in public] + result["my_trips"]))
+        print("\n\n---------- next message ----------\n\n".join(m["text"] if "text" in m else f"[picture] {m['photo'][0]}" for m in out))
         print(f"\n[dry run: nothing sent, nothing logged; meteoblue credits today {result['entry']['credits']}]")
         return 0
-    write_log(result["log"], {**result["entry"], "alert": result["owner_alerted"], "trips": []})   # credits count even if Telegram fails
-    for item in public + [{"text": t} for t in result["my_trips"]]:
-        deliver(item)
-    write_log(result["log"], result["entry"])
-
-    group = os.environ.get("TELEGRAM_GROUP_ID")
-    if group:
+    write_log(result["log"], {**result["entry"], "trips": []})      # credits count even if Telegram fails
+    for number, chat in chats.items():                              # the owner comes first
+        if chat["gone"]:
+            continue
         try:
-            for item in public_messages(result, alerted=result["group_alerted"]):
-                deliver(item, group)
-            if result["alert"]:
-                write_log(result["log"], {**result["entry"], "group_alert": True})
-        except SourceError as err:              # the owner already has everything; do not repeat it because of the group
-            print(f"group: {err}", file=sys.stderr)
-            send(say("group_failed", problem=message.escape(str(err))))
+            for item in messages(result, chat, today):
+                deliver(item, number)
+        except SourceError as err:
+            if number == people.owner():
+                raise                           # the timer tries again later, for everybody
+            print(f"{chat['kind']}: {err}", file=sys.stderr)        # the others have theirs; do not repeat it because of one
+            send(say("chat_failed", name=message.escape(chat["name"] or number), problem=message.escape(str(err))))
+            continue
+        if result["alert"]:
+            chat["alerted"] = str(today)
+            people.save(chats)
+        if number == people.owner():
+            write_log(result["log"], result["entry"])
     return 0
 
 
