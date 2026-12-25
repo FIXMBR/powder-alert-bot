@@ -84,6 +84,22 @@ class Commands(Base):
         self.assertNotIn("Arlberg", " ".join(t.to(ME) + t.to(FRIEND)))
         self.assertEqual(t.read, [2, 3, 4, 5, 6, 7])
 
+    def test_help_explains_everything(self):
+        for language in ("en", "pl"):
+            with mock.patch.dict("os.environ", {"POWDER_LANGUAGE": language}), mock.patch.object(sources, "telegram") as telegram:
+                bot.load_config()
+                bot.set_menu()
+                words = bot.help_text()
+            menu = [c["command"] for c in json.loads(telegram.call_args_list[0].args[2]["commands"])]
+            self.assertEqual([c for c in menu if c != "help" and f"/{c}" not in words], [])     # nothing in the menu is left out
+            self.assertLess(len(words), 4000)                                                   # Telegram takes 4096
+            self.assertNotRegex(words, r"[{}]")
+            self.assertEqual(words.count("<b>"), words.count("</b>"))
+        t = self.inbox(says("/help"), says("/pomoc", FRIEND, GROUP), says("/cokolwiek"), says("/cokolwiek", FRIEND, GROUP))
+        self.assertIn("<b>", t.to(ME)[0])
+        self.assertIn("/help", t.to(ME)[1])
+        self.assertEqual(len(t.to(GROUP)), 1)
+
     def test_ratings(self):
         t = self.inbox(says("/ocena 8 kasprowy"), says("/ocena 10/10 mała fatra wczoraj puch po pas", FRIEND, GROUP), says("/ocena 3 Rohacze 28.12 beton"),
                        says("/ocena"), says("/ocena 11 chopok"), says("/ocena 5 chopok 31.02"))

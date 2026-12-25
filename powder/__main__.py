@@ -461,7 +461,7 @@ def show_trip(trip, today, chat, theme):
 
 def set_menu():
     """The command menu, the same in private chats and in groups."""
-    menu = [{"command": c, "description": say(f"menu_{c}")} for c in ("raport", "ustawienia", "codziennie", "alerty", "wyjazd", "urlop", "wyjazdy", "usun", "ocena", "wersja", "motyw")]
+    menu = [{"command": c, "description": say(f"menu_{c}")} for c in ("help", "raport", "ustawienia", "codziennie", "alerty", "wyjazd", "urlop", "wyjazdy", "usun", "ocena", "wersja", "motyw")]
     token = os.environ["TELEGRAM_BOT_TOKEN"]
     for kind in ("all_private_chats", "all_group_chats"):
         sources.telegram(token, "setMyCommands", {"commands": json.dumps(menu), "scope": json.dumps({"type": kind})})
@@ -503,6 +503,13 @@ def admit(post, chats):
     if group and sender and sender not in chats[number].setdefault("members", []):
         chats[number]["members"].append(sender)
     return number
+
+
+def help_text():
+    """/help, with the numbers the rules really use."""
+    config = load_config()
+    return say("help", trip=rules.TRIP_CM, loud=rules.LOUD_CM, big=rules.BIG_CM, epic=rules.EPIC_CM, wait=rules.WAIT_DANGER, powder=my_trips.POWDER_CM,
+               places=len(config["spots"] + config["vacation"]), near=round(rules.came_true(1) * 100), far=round(rules.came_true(7) * 100))
 
 
 def settings(chat, today):
@@ -590,13 +597,17 @@ def read_inbox(today, wait=0):
                     report_now(today, chat, chats)
                     continue
                 before = [id(t) for t in chats[chat]["trips"]]
+                if my_trips.plain(word) in ("/help", "/pomoc", "/start"):
+                    people.save(chats)
+                    send(help_text(), chat=chat)
+                    continue
                 reply = answer(text, chats[chat], spots, today)
                 people.save(chats)
                 fresh = [t for t in chats[chat]["trips"] if id(t) not in before]
                 if my_trips.plain(word) in ("/urlop", "/holiday") and not text.split()[1:]:
                     fresh = [t for t in chats[chat]["trips"] if t.get("kind") == "vacation" and t["to"] >= str(today)]
-                if reply is None and (wanted or word.lower() in ("/start", "/help") or chats[chat]["kind"] == "private"):
-                    reply = say("bot_help")
+                if reply is None and (wanted or chats[chat]["kind"] == "private"):
+                    reply = say("unknown")
                 if reply:
                     send(message.escape(reply), chat=chat)
                 for trip in fresh:

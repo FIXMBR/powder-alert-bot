@@ -23,7 +23,48 @@ LANGUAGES = {
         "trip_added": "Saved: {trip}", "trip_removed": "Removed: {trip}", "trip_none": "No such trip.",
         "trip_bad_dates": "I can't read these dates.", "trip_no_place": "I don't know this place.",
         "trip_help": "/wyjazd chopok 06.01-10.01\n/wyjazd zermatt 2800m 01.02-05.02",
-        "bot_help": "/raport\n/ustawienia: what is set in this chat\n/codziennie: daily report on or off\n/alerty: alerts on or off\n/wyjazd chopok 06.01-10.01\n/urlop 06.02-10.02: where to go\n/wyjazdy\n/usun chopok\n/ocena 8 kasprowy: how it really was\n/wersja a, b, c, d\n/motyw: dark or light pictures",
+        "unknown": "I don't know this command. /help shows everything.", "menu_help": "What this bot does and how to use it",
+        "help": """<b>Powder bot from Kraków</b>
+From November to mid-May, every morning at 8:37, it checks where there will be powder: Tatras, Beskidy, Fatras, Low Tatras, Bieszczady. It writes about the Alps and Făgăraș when {trip}+ cm in 3 days is on its way.
+
+<b>What you get</b>
+• The daily report: a poster and the meteoblue chart for Kasprowy
+• An alert when there will be {loud}+ cm of fresh snow by tomorrow morning
+• Forecasts for the trips you save here
+
+<b>Trips</b>
+<code>/wyjazd chopok 06.01-10.01</code>
+day by day, with 3 days before. Any place works, best with a height: <code>/wyjazd zermatt 2800m 01.02-05.02</code>
+<code>/urlop 06.02-10.02</code>
+where to go then, out of {places} places
+/wyjazdy: saved trips, <code>/usun chopok</code> removes it
+
+<b>Other commands</b>
+/raport: the report now
+<code>/ocena 8 kasprowy</code>: how it really was, 1 to 10. We will use it to improve the bot after the winter
+/ustawienia: what is set in this chat
+/codziennie: daily report on or off
+/alerty: alerts on or off
+/motyw: dark or light pictures
+/wersja: look of the report
+
+Every chat has its own settings and trips.
+
+<b>Alerts</b>
+🚨 {loud}+ cm
+🚨🔥🚨 {big}+ cm
+🚨💎🚨 {loud}+ cm without wind
+🚨🤯🚨 {epic}+ cm with moderate wind at most
+⛔ a lot of snow, but avalanche level {wait} or 5
+
+<b>How to read the pictures</b>
+• Number on the map: fresh snow in the 48 h to tomorrow morning, in cm
+• Amber ring: the base is thin or nobody measures it
+• Powder %: chance of {powder}+ cm in 48 h
+• Line and band: the middle forecast scenario, and where 60% of them are
+• Came true: how often {powder}+ cm fell when it was forecast. {near}% at 1–2 days ahead, {far}% at 5–7
+
+Avalanche levels: <a href="https://lawiny.topr.pl/">TOPR</a>, <a href="https://www.laviny.sk/">laviny.sk</a>, <a href="https://lawiny.gopr.pl/">GOPR</a>. Code: <a href="https://github.com/FIXMBR/powder-alert-bot">GitHub</a>""",
         "on": "on", "off": "off", "set_daily": "Daily report: {state}", "set_alerts": "Alerts: {state}", "set_style": "Look: {letter}, {style}", "set_theme": "Theme: {theme}", "theme_dark": "dark", "theme_light": "light",
         "set_trips": "Trips: {trips}", "set_none": "none", "set_change": "Change: /codziennie, /alerty, /wersja, /motyw, /wyjazd, /urlop, /usun",
         "members_only": "This bot is for members of our group. Send /start there first, then come back here.",
@@ -59,7 +100,48 @@ LANGUAGES = {
         "trip_added": "Zapisane: {trip}", "trip_removed": "Usunięte: {trip}", "trip_none": "Nie ma takiego wyjazdu.",
         "trip_bad_dates": "Nie rozumiem tych dat.", "trip_no_place": "Nie znam tego miejsca.",
         "trip_help": "/wyjazd chopok 06.01-10.01\n/wyjazd zermatt 2800m 01.02-05.02",
-        "bot_help": "/raport\n/ustawienia: co jest ustawione w tym czacie\n/codziennie: codzienny raport wł. lub wył.\n/alerty: alerty wł. lub wył.\n/wyjazd chopok 06.01-10.01\n/urlop 06.02-10.02: gdzie najlepiej jechać\n/wyjazdy\n/usun chopok\n/ocena 8 kasprowy: jak było naprawdę\n/wersja a, b, c, d\n/motyw: ciemny / jasny",
+        "unknown": "Nie znam tej komendy. Wszystko jest w /help.", "menu_help": "Co robi ten bot i jak go używać",
+        "help": """<b>Bot puchowy z Krakowa</b>
+Od listopada do połowy maja codziennie o 8:37 sprawdza, gdzie będzie puch: Tatry, Beskidy, Fatry, Niżne Tatry, Bieszczady. O Alpach i Fogaraszach pisze, gdy idzie tam {trip}+ cm w 3 dni.
+
+<b>Co dostajesz</b>
+• Codzienny raport: plakat i wykres meteoblue dla Kasprowego
+• Alert, gdy do jutra rana będzie {loud}+ cm świeżego śniegu
+• Prognozę na wyjazdy, które tu zapiszesz
+
+<b>Wyjazdy</b>
+<code>/wyjazd chopok 06.01-10.01</code>
+dzień po dniu, razem z 3 dniami przed. Działa każde miejsce, najlepiej z wysokością: <code>/wyjazd zermatt 2800m 01.02-05.02</code>
+<code>/urlop 06.02-10.02</code>
+gdzie wtedy najlepiej jechać, z {places} miejsc
+/wyjazdy: zapisane wyjazdy, <code>/usun chopok</code> usuwa
+
+<b>Pozostałe komendy</b>
+/raport: raport teraz
+<code>/ocena 8 kasprowy</code>: jak było naprawdę, od 1 do 10. Po zimie poprawimy na tym bota
+/ustawienia: co jest ustawione w tym czacie
+/codziennie: codzienny raport wł. lub wył.
+/alerty: alerty wł. lub wył.
+/motyw: obrazki ciemne lub jasne
+/wersja: wygląd raportu
+
+Każdy czat ma własne ustawienia i wyjazdy.
+
+<b>Alerty</b>
+🚨 {loud}+ cm
+🚨🔥🚨 {big}+ cm
+🚨💎🚨 {loud}+ cm bez wiatru
+🚨🤯🚨 {epic}+ cm i najwyżej umiarkowany wiatr
+⛔ dużo śniegu, ale lawinowa {wait} lub 5
+
+<b>Jak czytać obrazki</b>
+• Liczba na mapie: świeży śnieg z 48 h do jutra rana, w cm
+• Pomarańczowa obwódka: podkład jest słaby albo nikt go nie mierzy
+• Puch %: szansa na {powder}+ cm w 48 h
+• Linia i pasmo: środkowy scenariusz prognozy i zakres, w którym mieści się 60% z nich
+• Trafność: jak często zapowiadane {powder}+ cm naprawdę spadło. {near}% na 1–2 dni przed, {far}% na 5–7
+
+Stopnie lawinowe: <a href="https://lawiny.topr.pl/">TOPR</a>, <a href="https://www.laviny.sk/">laviny.sk</a>, <a href="https://lawiny.gopr.pl/">GOPR</a>. Kod: <a href="https://github.com/FIXMBR/powder-alert-bot">GitHub</a>""",
         "on": "wł.", "off": "wył.", "set_daily": "Codzienny raport: {state}", "set_alerts": "Alerty: {state}", "set_style": "Wygląd: {letter}, {style}", "set_theme": "Motyw: {theme}", "theme_dark": "ciemny", "theme_light": "jasny",
         "set_trips": "Wyjazdy: {trips}", "set_none": "brak", "set_change": "Zmiana: /codziennie, /alerty, /wersja, /motyw, /wyjazd, /urlop, /usun",
         "members_only": "Ten bot jest dla członków naszej grupy. Napisz tam najpierw /start, potem wróć tutaj.",

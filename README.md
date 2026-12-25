@@ -91,6 +91,7 @@ Every chat, a person or a group, has its own trips, its own look, its own daily 
 
 | | |
 |---|---|
+| `/help` | what the bot does, all commands, how to read the pictures |
 | `/raport` | the full report now, in the chat that asked |
 | `/ustawienia` | everything that is set in this chat |
 | `/codziennie` | daily report on or off |

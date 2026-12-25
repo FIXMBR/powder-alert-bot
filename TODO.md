@@ -73,5 +73,6 @@ Everything asked for, so nothing gets lost.
 - [x] `/urlop 06.02-10.02`: which of 23 places is likely to be best
 - [x] How often the forecast comes true, by days ahead, on the trip and `/urlop` pictures
 - [x] Every run kept in full in `data/raw`, and `/ocena 8 kasprowy` to say how it really was
+- [x] `/help`: what the bot does, all commands, how to read the pictures
 - [x] On GitHub: FIXMBR/powder-alert-bot (public, so nothing personal in it)
 - [x] This list
