@@ -1,0 +1,12 @@
+# secrets, and who gets the messages
+.env
+chats.json
+trips.json
+settings.json
+# made by the bot while it runs
+data/
+picture*.jpg
+/map*.jpg
+# downloaded for the backtests, can be fetched again
+research/backtest/data/
+__pycache__/

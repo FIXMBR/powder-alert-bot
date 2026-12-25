@@ -1,0 +1,110 @@
+"""All words the user sees, in every language. Add a language by adding a dictionary with the same keys."""
+
+LANGUAGES = {
+    "en": {
+        "days": ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"),
+        "months": ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"),
+        "calm": "light wind", "some wind": "some wind", "windy": "strong wind", "stormy": "gale", "unknown wind": "wind ?",
+        "sunny": "sunny", "partly cloudy": "mixed", "cloudy": "cloudy", "snowfall": "snowing", "rain": "rain",
+        "powder": "POWDER", "big": "BIG POWDER", "epic": "EPIC POWDER", "jackpot": "POWDER WITHOUT WIND", "wait": "WAIT",
+        "avalanche": "Avalanche", "today": "today", "for_tomorrow": "tomorrow", "fallen": "{cm} already down", "thaw": "but thaw", "wet": "thaw",
+        "base": "Base", "lower": "lower down", "no_base": "base ?", "thin": "* thin or unknown base", "weak": "thin or unknown base", "no_bulletin": "no bulletin: {places}",
+        "area_pl": "Tatras PL", "area_skw": "High Tatras SK", "area_skz": "West Tatras SK", "area_nt": "Low Tatras", "area_mf": "Malá Fatra",
+        "area_vf": "Veľká Fatra", "area_bi": "Bieszczady", "area_bg": "Babia Góra",
+        "crust": "Crust after a thaw ({days})", "gale": "Old snow hit by wind ({days})", "halny": "Halny: {days}",
+        "later": "Later", "chance": "{chance}% for {cm}+ cm",
+        "nothing": "No powder", "best": "Best: {places}.", "broken": "No data: {what}",
+        "storm": "{cm} cm in 3 days, {days}", "storm_chance": "{chance}% for {cm}+ cm",
+        "map_home": "Fresh snow by {day}, 48 h", "map_wide": "Fresh snow in 3 days, by {day}",
+        "map_bieszczady": "Bieszczady", "map_fagaras": "Făgăraș",
+        "map_credit": "Open-Meteo · AWS Terrain Tiles · © EuroGeographics",
+        "trip_in": "in {days} days", "trip_now": "now", "trip_powder": "Morning with 14+ cm: {chance}%", "trip_best": "powder and sun: {day}, {chance}%",
+        "trip_trend": "only a trend this early", "trip_far": "forecast from {day}", "sun": "sun",
+        "trip_added": "Saved: {trip}", "trip_removed": "Removed: {trip}", "trip_none": "No such trip.",
+        "trip_bad_dates": "I can't read these dates.", "trip_no_place": "I don't know this place.",
+        "trip_help": "/wyjazd chopok 06.01-10.01\n/wyjazd zermatt 2800m 01.02-05.02",
+        "bot_help": "/raport\n/wyjazd chopok 06.01-10.01\n/wyjazdy\n/usun chopok\n/wersja a, b, c, d",
+        "report_wait": "One moment.", "failed": "Powder bot failed",
+        "style_help": "a: tables\nb: short\nc: sentences\nd: poster\nNow {now}. Change with /wersja d", "style_set": "Set: {style}",
+        "style_full": "tables", "style_short": "short", "style_story": "sentences", "style_card": "poster",
+        "menu_raport": "Report now, only for you", "menu_wersja": "Look: a, b, c or d", "menu_wyjazd": "Add: /wyjazd chopok 06.01-10.01",
+        "menu_wyjazdy": "Your trips", "menu_usun": "Remove: /usun chopok",
+        "group_joined": "I was added to {name}. To post there: TELEGRAM_GROUP_ID={id}", "group_failed": "The group got no report: {problem}",
+        "level_1": "low", "level_2": "moderate", "level_3": "considerable", "level_4": "high", "level_5": "very high",
+    },
+    "pl": {
+        "days": ("pon", "wt", "śr", "czw", "pt", "sob", "ndz"),
+        "months": ("sty", "lut", "mar", "kwi", "maj", "cze", "lip", "sie", "wrz", "paź", "lis", "gru"),
+        "calm": "słaby wiatr", "some wind": "umiarkowany wiatr", "windy": "silny wiatr", "stormy": "wichura", "unknown wind": "wiatr ?",
+        "sunny": "słonecznie", "partly cloudy": "zmiennie", "cloudy": "pochmurno", "snowfall": "śnieg", "rain": "deszcz",
+        "powder": "JEST PUCH", "big": "GRUBO SYPNĘŁO", "epic": "EPICKI PUCH", "jackpot": "PUCH BEZ WIATRU", "wait": "CZEKAJ",
+        "avalanche": "Lawiny", "today": "dziś", "for_tomorrow": "jutro", "fallen": "{cm} już leży", "thaw": "ale odwilż", "wet": "odwilż",
+        "base": "Podkład", "lower": "niżej", "no_base": "podkład ?", "thin": "* podkład słaby lub nieznany", "weak": "podkład słaby lub nieznany", "no_bulletin": "brak komunikatu: {places}",
+        "area_pl": "Tatry PL", "area_skw": "Tatry Wysokie SK", "area_skz": "Tatry Zachodnie SK", "area_nt": "Niżne Tatry", "area_mf": "Mała Fatra",
+        "area_vf": "Wielka Fatra", "area_bi": "Bieszczady", "area_bg": "Babia Góra",
+        "crust": "Skorupa po odwilży ({days})", "gale": "Stary śnieg zwiany ({days})", "halny": "Halny: {days}",
+        "later": "Dalej", "chance": "{chance}% na {cm}+ cm",
+        "nothing": "Bez puchu", "best": "Najlepiej: {places}.", "broken": "Brak danych: {what}",
+        "storm": "{cm} cm w 3 dni, {days}", "storm_chance": "{chance}% na {cm}+ cm",
+        "map_home": "Świeży śnieg do {day}, 48 h", "map_wide": "Świeży śnieg w 3 dni, do {day}",
+        "map_bieszczady": "Bieszczady", "map_fagaras": "Fogarasze",
+        "map_credit": "Open-Meteo · AWS Terrain Tiles · © EuroGeographics",
+        "trip_in": "za {days} dni", "trip_now": "trwa", "trip_powder": "Poranek z 14+ cm: {chance}%", "trip_best": "puch i słońce: {day}, {chance}%",
+        "trip_trend": "na razie tylko trend", "trip_far": "prognoza od {day}", "sun": "słońce",
+        "trip_added": "Zapisane: {trip}", "trip_removed": "Usunięte: {trip}", "trip_none": "Nie ma takiego wyjazdu.",
+        "trip_bad_dates": "Nie rozumiem tych dat.", "trip_no_place": "Nie znam tego miejsca.",
+        "trip_help": "/wyjazd chopok 06.01-10.01\n/wyjazd zermatt 2800m 01.02-05.02",
+        "bot_help": "/raport\n/wyjazd chopok 06.01-10.01\n/wyjazdy\n/usun chopok\n/wersja a, b, c, d",
+        "report_wait": "Chwila.", "failed": "Bot puchowy nie zadziałał",
+        "style_help": "a: tabele\nb: krótka\nc: zdaniami\nd: plakat\nTeraz {now}. Zmiana: /wersja d", "style_set": "Ustawione: {style}",
+        "style_full": "tabele", "style_short": "krótka", "style_story": "zdaniami", "style_card": "plakat",
+        "menu_raport": "Raport teraz, tylko dla Ciebie", "menu_wersja": "Wygląd: a, b, c albo d", "menu_wyjazd": "Dodaj: /wyjazd chopok 06.01-10.01",
+        "menu_wyjazdy": "Twoje wyjazdy", "menu_usun": "Usuń: /usun chopok",
+        "group_joined": "Dodano mnie do {name}. Żeby tam pisać: TELEGRAM_GROUP_ID={id}", "group_failed": "Grupa nie dostała raportu: {problem}",
+        "level_1": "niski", "level_2": "umiarkowany", "level_3": "znaczny", "level_4": "wysoki", "level_5": "bardzo wysoki",
+        # avalanche problems, as the bulletins name them
+        "new snow": "świeży śnieg", "wind slab": "deski śnieżne", "persistent weak layers": "słabe warstwy",
+        "wet snow": "mokry śnieg", "gliding snow": "zsuwy", "cornices": "nawisy",
+        "no distinct avalanche problem": "brak wyraźnego problemu", "favourable situation": "sytuacja korzystna",
+    },
+}
+_words = LANGUAGES["en"]
+
+
+def language():
+    return next(code for code, words in LANGUAGES.items() if words is _words)
+
+
+def use(code):
+    global _words
+    if code not in LANGUAGES:
+        raise ValueError(f"unknown language {code!r}; choose from {', '.join(LANGUAGES)}")
+    _words = LANGUAGES[code]
+
+
+def say(key, **values):
+    text = _words.get(key, key)
+    return text.format(**values) if values else text
+
+
+def local(item, field="name"):
+    """A field of a spot in the current language: 'name_pl' if it is there, otherwise 'name'."""
+    return item.get(f"{field}_{language()}", item.get(field))
+
+
+def weekday(day):
+    return _words["days"][day.weekday()]
+
+
+def day_name(day):
+    return f"{weekday(day)} {day.day} {_words['months'][day.month - 1]}"
+
+
+def day_range(first, last):
+    """'1–2 sty', or 'pt 1 sty' for a single day."""
+    if first == last:
+        return day_name(first)
+    months = _words["months"]
+    if first.month == last.month:
+        return f"{first.day}–{last.day} {months[last.month - 1]}"
+    return f"{first.day} {months[first.month - 1]} – {last.day} {months[last.month - 1]}"

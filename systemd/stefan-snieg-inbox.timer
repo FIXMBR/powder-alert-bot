@@ -1,0 +1,10 @@
+[Unit]
+Description=Stefan śnieg: czeka na wiadomości do bota
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=5s
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

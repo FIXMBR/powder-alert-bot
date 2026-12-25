@@ -1,0 +1,12 @@
+[Unit]
+Description=Stefan śnieg: poranny raport puchowy
+StartLimitIntervalSec=3h
+StartLimitBurst=5
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/stefan/code/powder-alert
+ExecStart=/usr/bin/flock %t/stefan-snieg.lock /usr/bin/python3 -m powder
+TimeoutStartSec=15min
+Restart=on-failure
+RestartSec=10min

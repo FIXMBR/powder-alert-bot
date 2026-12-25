@@ -1,0 +1,9 @@
+[Unit]
+Description=Stefan śnieg: odpowiedzi na /wyjazd
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/stefan/code/powder-alert
+ExecStart=/usr/bin/flock %t/stefan-snieg.lock /usr/bin/python3 -m powder --inbox
+TimeoutStartSec=5min
+LogLevelMax=notice

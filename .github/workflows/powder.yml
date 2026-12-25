@@ -1,0 +1,41 @@
+name: powder digest
+
+on:
+  schedule:
+    # 07:37 UTC = 08:37 in Kraków in winter, 09:37 after the clocks change. November to mid-May.
+    - cron: "37 7 * 11,12,1-4 *"
+    - cron: "37 7 1-15 5 *"
+    # evening: only answers messages such as "/wyjazd chopok 06.01-10.01" (Telegram keeps them for 24 h)
+    - cron: "17 17 * 11,12,1-5 *"
+  workflow_dispatch:
+
+permissions:
+  contents: write     # the run commits data/log.jsonl and trips.json
+
+concurrency: powder
+
+jobs:
+  digest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: python -m unittest
+      - name: Send the digest
+        run: python -m powder ${{ github.event.schedule == '17 17 * 11,12,1-5 *' && '--inbox' || '' }}
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_GROUP_ID: ${{ secrets.TELEGRAM_GROUP_ID }}
+          METEOBLUE_API_KEY: ${{ secrets.METEOBLUE_API_KEY }}
+      - name: Save the log
+        if: always()
+        run: |
+          git config user.name "powder-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for f in data/log.jsonl trips.json; do [ ! -f "$f" ] || git add "$f"; done
+          git diff --cached --quiet || { git commit -m "log $(date -u +%F)"; git push; }

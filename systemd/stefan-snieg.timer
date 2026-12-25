@@ -1,0 +1,11 @@
+[Unit]
+Description=Stefan śnieg: codziennie 8:37, od listopada do połowy maja
+
+[Timer]
+OnCalendar=*-11,12,01,02,03,04-* 08:37
+OnCalendar=*-05-01..15 08:37
+# computer off at 8:37: send as soon as it is on again
+Persistent=true
+
+[Install]
+WantedBy=timers.target

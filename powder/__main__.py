@@ -1,0 +1,484 @@
+"""python -m powder [--dry-run] [--no-meteoblue] [--inbox] [--add-trip "chopok 06.01-10.01"] [--chat-id]"""
+import argparse
+import json
+import os
+import sys
+import time
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from . import message, rules, sources, styles, trips as my_trips
+from .sources import SourceError
+from .texts import day_name, language, local, say, use
+
+ROOT = Path(__file__).resolve().parent.parent
+LOG = ROOT / "data" / "log.jsonl"
+CHART = ROOT / "data" / "meteogram.png"
+EXTRA = ROOT / "data" / "extra_credits.json"        # {day: credits} spent by /raport, which leaves the log alone
+KASPROWY = "349190650"
+# meteoblue's free plan: 10 M credits for the year.
+CREDITS_PER_DAY = 60_000      # a normal day is 24,000
+CREDITS_TOTAL = 9_000_000
+CREDITS_BEFORE_LOG = 160_000     # spent on tests before the bot existed
+CHART_CREDITS = 16_000
+CHART_OLD_HOURS = 26             # the chart is bought once a day; one this old still beats none, when no new one can be had
+FAR_MAP_CM = 20                  # the map of the Alps comes only when this much is on its way somewhere
+
+
+def load_env():
+    path = ROOT / ".env"
+    if path.exists():
+        for line in path.read_text().splitlines():
+            if "=" in line and not line.startswith("#"):
+                name, value = line.split("=", 1)
+                os.environ.setdefault(name.strip(), value.strip())
+
+
+def load_config():
+    """spots.json, with everything in the language chosen there (or in POWDER_LANGUAGE)."""
+    config = json.loads((ROOT / "spots.json").read_text())
+    use(os.environ.get("POWDER_LANGUAGE") or config.get("language", "en"))
+    config["source"] = {code: s.get("source", "imgw") for code, s in config["stations"].items()}
+    config["valleys"] = {code for code, s in config["stations"].items() if s.get("valley")}
+    config["stations"] = {code: local(s) for code, s in config["stations"].items()}
+    return config
+
+
+def read_log():
+    if not LOG.exists():
+        return []
+    return [json.loads(line) for line in LOG.read_text().splitlines() if line.strip()]
+
+
+def write_log(entries, entry):
+    """One line per day. A second run on the same day replaces it but keeps counting credits and alerts."""
+    entries = [e for e in entries if e["date"] != entry["date"]] + [entry]
+    LOG.parent.mkdir(exist_ok=True)
+    temp = LOG.with_suffix(".tmp")
+    temp.write_text("".join(json.dumps(e, ensure_ascii=False) + "\n" for e in entries))
+    temp.replace(LOG)
+
+
+def extra_credits():
+    return json.loads(EXTRA.read_text()) if EXTRA.exists() else {}
+
+
+def average(values):
+    values = [v for v in values if v is not None]
+    return round(sum(values) / len(values), 1) if values else None
+
+
+def day_window(series, day_end):
+    """24 hourly values ending at 06 UTC of that day, or [] if any is missing."""
+    values = [series.get(rules.at6(day_end) - timedelta(hours=i)) for i in range(24)]
+    return [] if None in values else values
+
+
+def forecast_record(fc, mb, today):
+    """What each source says about Kasprowy for the next three days. Used by compare.py."""
+    out = {}
+    for ahead in (1, 2, 3):
+        end, row = today + timedelta(days=ahead), {}
+        for model in rules.MODELS:
+            frozen = rules.frozen_mm(fc, model, rules.at6(end) - timedelta(days=1))
+            row[model] = {"snow_mm": None if frozen is None else round(frozen, 1),
+                          "wind": average(day_window(fc[model]["wind_speed_10m"], end)),
+                          "wind_800": average(day_window(fc[model]["wind_speed_800hPa"], end)),
+                          "temp": average(day_window(fc[model]["temperature_2m"], end))}
+        if mb:
+            frozen = day_window(mb["frozen_mm"], end)
+            row["meteoblue"] = {"snow_mm": round(sum(frozen), 1) if frozen else None,
+                                "wind": average(day_window(mb["wind_kmh"], end)), "wind_800": None,
+                                "temp": average(day_window(mb["temp"], end))}
+        out[str(ahead)] = row
+    return out
+
+
+def rise(depth, day):
+    a, b = depth.get(day), depth.get(day - timedelta(days=1))
+    return None if a is None or b is None else max(0, a - b)
+
+
+def latest(depth, today, max_age=7):
+    days = [d for d in depth if timedelta(0) <= today - d <= timedelta(days=max_age)]
+    return (max(days), depth[max(days)]) if days else (None, None)
+
+
+def worst(danger, regions):
+    """The highest avalanche level among one or several regions, with all their problems. until = when the first one runs out."""
+    found = [danger[r] for r in ([regions] if isinstance(regions, str) else regions or []) if r in danger]
+    if not found:
+        return None
+    return {"level": max(d["level"] for d in found), "problems": list(dict.fromkeys(p for d in found for p in d["problems"])),
+            "until": min((d["until"] for d in found if d.get("until")), default=None) if all(d.get("until") for d in found) else None}
+
+
+def map_data(results, trips, today):
+    """{map: {"title", "points", "spots"}}: near home until tomorrow morning, and the far mountains for the next three days."""
+    from . import map as snow_map
+    grid, start = snow_map.grid(), rules.at6(today)
+    spots = {panel: [] for panel in snow_map.PANELS}
+    for r in results:
+        spots[r["spot"]["map"]].append({"name": local(r["spot"]), "lat": r["spot"]["lat"], "lon": r["spot"]["lon"],
+                                        "offset": r["spot"]["offset"], "cm": r["days"][1]["fresh"], "weak": message.weak_base(r)})
+    for spot, fc in trips:
+        days = [rules.mean_cm(fc, start + timedelta(days=i)) for i in range(3)]
+        spots[spot["map"]].append({"name": message.short(local(spot)), "lat": spot["lat"], "lon": spot["lon"], "offset": spot["offset"],
+                                   "cm": None if None in days else sum(days)})
+    plan = {"near": (start - timedelta(days=1), 2, say("map_home", day=day_name(today + timedelta(days=1)))),
+            "alps": (start, 3, say("map_wide", day=day_name(today + timedelta(days=3))))}
+    cells = [(name, panel, *point) for name in plan for panel in (name, snow_map.MAPS[name]) for point in grid[panel]]
+    out = {name: {"title": title, "points": {name: [], snow_map.MAPS[name]: []}, "spots": spots} for name, (_, _, title) in plan.items()}
+    for (name, panel, *_), (lat, lon, fc) in zip(cells, sources.snow_grid([c[2:] for c in cells])):
+        begin, length, _ = plan[name]
+        days = [rules.mean_cm(fc, begin + timedelta(days=i)) for i in range(length)]
+        if None not in days:
+            out[name]["points"][panel].append((lat, lon, sum(days)))
+    return out
+
+
+def run(today, use_meteoblue, with_chart=True, every_day=False, compare=True):
+    config = load_config()
+    log, errors = read_log(), []
+    earlier = next((e for e in log if e["date"] == str(today)), {})
+    key = os.environ.get("METEOBLUE_API_KEY") if use_meteoblue else None
+    extra = extra_credits()
+
+    def attempt(what, *args, default=None):
+        try:
+            return what(*args)
+        except SourceError as err:
+            errors.append(str(err))
+        except (ImportError, KeyError, IndexError, TypeError, ValueError, OSError) as err:
+            errors.append(f"{what.__name__}: format changed ({type(err).__name__})")
+        return default
+
+    spots = [s for s in config["spots"] if rules.in_season(s, today + timedelta(days=1))]
+    forecasts = sources.open_meteo(spots)           # nothing works without this one, so let it fail loudly
+
+    depth, rain = {}, {}
+    slovak_depth = attempt(sources.shmu_snow, today, default={})
+    for station in config["stations"]:
+        if config["source"][station] == "shmu":
+            depth[station], rain[station] = slovak_depth.get(station, {}), {}
+        elif config["source"][station] == "chmi":
+            depth[station], rain[station] = attempt(sources.chmi_snow, station, today, default={}), {}
+        else:
+            depth[station], rain[station] = attempt(sources.imgw_snow, station, default=({}, {}))
+    wind_obs, temp_obs = attempt(sources.imgw_hourly, KASPROWY, default=({}, {}))
+
+    danger = dict(attempt(sources.eaws, today, default={}))
+    danger.update(attempt(sources.slovak, default={}))
+    danger.update(attempt(sources.topr, today, default={}))
+
+    kasprowy_fc = forecasts["kasprowy"]
+    calm_wind = rules.storm_wind(kasprowy_fc, today, wind_obs)
+    results = []
+    for spot in (s for s in spots if s["group"] != "trip"):
+        fc = forecasts[spot["id"]]
+        fallen = rise(depth.get(spot.get("rise_station"), {}), today)
+        if spot.get("gauge_station"):
+            fallen = rules.gauge_cm(*attempt(sources.imgw_gauge, spot["gauge_station"], default=({}, {})), today)
+        measured = fallen
+        if fallen is not None and spot.get("borrowed"):
+            # the station is on another mountain: meet the models halfway, and do not call it measured
+            modelled = rules.mean_cm(fc, rules.at6(today) - timedelta(days=1))
+            measured, fallen = (fallen if modelled is None else (fallen + modelled) / 2), None
+        _, base = latest(depth.get(spot.get("base_station"), {}), today)
+        level = worst(danger, spot.get("danger"))
+        days = {}
+        for n in (1, 2, 3):
+            fresh = rules.expected_fresh(fc, today, n, measured)
+            start = rules.at6(today) + timedelta(days=n)            # wind and sky are those of the skiing hours that day
+            wind = rules.kasprowy_wind(kasprowy_fc, start, rules.SKI_HOURS) if spot.get("tatras") else rules.summit_wind(fc, start, rules.SKI_HOURS, spot["top"])
+            days[n] = {"fresh": fresh, "wind": wind, "wind_label": rules.wind_label(wind),
+                       "direction": rules.wind_direction(fc, start, rules.SKI_HOURS), "weather": rules.weather(fc, today, n),
+                       "verdict": rules.verdict(fresh, rules.stays_cold(fc, today, n), base,
+                                                spot.get("min_base"), level and level["level"], n,
+                                                calm_wind if spot.get("tatras") else None, wind)}
+        _, low = latest(depth.get(spot.get("low_station"), {}), today)
+        results.append({"spot": spot, "days": days, "danger": level, "base": base, "low": low,
+                        "fallen": fallen, "coming": rules.mean_cm(fc, rules.at6(today))})
+
+    # meteoblue: its forecast for Kasprowy feeds the comparison, its chart goes into the report
+    credits = earlier.get("credits", 0)
+    spent = CREDITS_BEFORE_LOG + sum(e.get("credits", 0) for e in log if e["date"] != str(today)) + sum(extra.values())
+
+    def affordable(cost):
+        return key and credits + extra.get(str(today), 0) + cost <= CREDITS_PER_DAY and spent + credits + cost <= CREDITS_TOTAL
+
+    kasprowy = next(s for s in spots if s["id"] == "kasprowy")
+    mb_kasprowy = meteogram = None
+    if compare and affordable(8000):
+        reply = attempt(sources.meteoblue, kasprowy, key)
+        if reply:
+            mb_kasprowy, cost = reply
+            credits += cost
+    if with_chart:
+        made = CHART.stat().st_mtime if CHART.exists() else 0
+        picture = CHART.read_bytes() if date.fromtimestamp(made) == date.today() else None
+        if not picture and affordable(CHART_CREDITS):
+            picture = attempt(sources.meteoblue_chart, kasprowy, key, language())
+            if picture:
+                CHART.parent.mkdir(exist_ok=True)
+                CHART.write_bytes(picture)
+                if compare:
+                    credits += CHART_CREDITS
+                else:
+                    EXTRA.write_text(json.dumps({**extra, str(today): extra.get(str(today), 0) + CHART_CREDITS}))
+        if not picture and time.time() - made < CHART_OLD_HOURS * 3600:
+            picture = CHART.read_bytes()
+        if picture:
+            meteogram = ("", picture)         # the chart carries its own title
+        elif key and not affordable(CHART_CREDITS):
+            errors.append("meteoblue chart: credit limit")      # never leave it out without a word
+
+    # two weeks ahead, from the ensemble
+    far_spots = [s for s in spots if s["group"] == "trip" or s.get("horizon")]
+    members = attempt(sources.ensemble, far_spots, default={})
+    far = [(s, rules.horizon(members[s["id"]], today, *((rules.TRIP_CM, 72) if s["group"] == "trip" else (rules.LOUD_CM, 48))))
+           for s in far_spots if s["id"] in members]
+
+    # trips: message once per storm, and once more when it firms up
+    past = [t for e in log if e["date"] != str(today) for t in e.get("trips", [])] + earlier.get("trips", [])
+    trips, storms = list(earlier.get("trips", [])), []
+    for spot in (s for s in spots if s["group"] == "trip"):
+        storm = rules.trip_storm(forecasts[spot["id"]], today)
+        if not storm:
+            continue
+        chance = rules.storm_chance(members.get(spot["id"], []), rules.at6(storm["ends"]), rules.TRIP_CM, 72)
+        if storm["stage"] == "early" and chance is not None and chance < rules.HORIZON_CHANCE:
+            continue
+        known = any(t["spot"] == spot["id"] and t["stage"] in (storm["stage"], "likely")
+                    and abs((date.fromisoformat(t["ends"]) - storm["ends"]).days) <= 4 for t in past)
+        if not known:
+            trips.append({"spot": spot["id"], "stage": storm["stage"], "ends": str(storm["ends"])})
+            storms.append(message.storm(spot, storm, chance, worst(danger, spot.get("danger")), today))
+
+    snow = []
+    for station, name in config["stations"].items():
+        when, value = latest(depth[station], today, max_age=3)
+        if station not in config["valleys"] and when is not None:
+            snow.append({"name": name, "cm": value, "up": rise(depth[station], today) if when == today else None, "when": when})
+
+    observed = {}
+    for back in (0, 1, 2):
+        end = today - timedelta(days=back)
+        observed[str(end)] = {"rise_cm": rise(depth.get(KASPROWY, {}), end), "depth_cm": depth.get(KASPROWY, {}).get(end),
+                              "precip_mm": rain.get(KASPROWY, {}).get(end),
+                              "wind": average(day_window(wind_obs, end)), "temp": average(day_window(temp_obs, end))}
+
+    far_places = [(s, forecasts[s["id"]]) for s in spots if s["group"] == "trip"]
+    facts = {"today": today, "results": results, "danger": danger, "snow": snow, "depth": depth.get(KASPROWY, {}),
+             "wind": wind_obs, "temp": temp_obs, "far": far, "errors": errors, "maps": attempt(map_data, results, far_places, today)}
+    alert = message.loud(facts)
+    home = message.kasprowy(facts)
+    entry = {"date": str(today), "credits": credits, "trips": trips, "alert": bool(alert) or earlier.get("alert", False),
+             "expected_cm": {r["spot"]["id"]: average([r["days"][1]["fresh"]]) for r in results},
+             "danger": home["danger"] and home["danger"]["level"], "errors": errors,
+             "forecast": forecast_record(forecasts["kasprowy"], mb_kasprowy, today), "observed": observed}
+    if entry["forecast"]["1"].get("meteoblue") is None and earlier.get("forecast"):
+        entry["forecast"] = earlier["forecast"]
+    entry["horizon"] = [{"spot": s["id"], "chance": round(h["chance"], 2), "first": str(h["first"]), "last": str(h["last"])} for s, h in far if h]
+    entry["calm_wind"] = average([calm_wind])
+    entry["group_alert"] = earlier.get("group_alert", False)
+    return {"facts": facts, "alert": alert, "storms": storms, "meteogram": meteogram, "my_trips": trip_reports(today, danger, every_day),
+            "owner_alerted": earlier.get("alert", False), "group_alerted": entry["group_alert"], "entry": entry, "log": log}
+
+
+def trip_reports(today, danger, every_day=True):
+    """One private message for each trip of the user that is not over yet. Problems stay in it too.
+
+    More than a week ahead little changes from day to day, so then it comes every third day.
+    """
+    out = []
+    for trip in my_trips.load():
+        if trip["to"] < str(today):
+            continue
+        away = (date.fromisoformat(trip["from"]) - today).days
+        if not every_day and away > 7 and away % 3:
+            continue
+        near = away <= my_trips.REACH
+        try:
+            members = sources.trip_members(trip) if near else []
+            out.append(message.my_trip(trip, my_trips.outlook(trip, members, today), worst(danger, trip.get("danger")), today))
+        except (SourceError, KeyError, TypeError) as err:
+            problem = str(err) if isinstance(err, SourceError) else f"format changed ({type(err).__name__})"
+            out.append(message.escape(f"{my_trips.title(trip)}. {say('broken')}: {problem}"))
+    return out
+
+
+def report_now(today):
+    """/raport: a fresh report for the owner alone. The log and the group are left alone; the chart is bought only if there is none from today."""
+    send(say("report_wait"))
+    try:
+        result = run(today, use_meteoblue=True, every_day=True, compare=False)
+    except Exception as err:                    # whatever happens, the owner gets an answer
+        send(f"🔧 {say('failed')}: {message.escape(str(err) if isinstance(err, SourceError) else type(err).__name__)}")
+        return
+    for item in public_messages(result) + [{"text": t} for t in result["my_trips"]]:
+        deliver(item)
+
+
+def set_menu():
+    """The command menu, in the owner's private chat only."""
+    menu = [{"command": c, "description": say(f"menu_{c}")} for c in ("raport", "wersja", "wyjazd", "wyjazdy", "usun")]
+    sources.telegram(os.environ["TELEGRAM_BOT_TOKEN"], "setMyCommands", {
+        "commands": json.dumps(menu), "scope": json.dumps({"type": "chat", "chat_id": int(os.environ["TELEGRAM_CHAT_ID"])})})
+
+
+def read_inbox(today, wait=0):
+    """Answers the commands sent to the bot since last time. Only the owner's private chat counts, never a group.
+
+    `wait` = seconds to hold the line open, so that an answer comes at once.
+    """
+    token, chat = os.environ["TELEGRAM_BOT_TOKEN"], os.environ["TELEGRAM_CHAT_ID"]
+    updates = sources.telegram(token, "getUpdates", {"timeout": wait})["result"]
+    spots = load_config()["spots"]
+    for update in updates:
+        post = update.get("message") or {}
+        mine = str(post.get("chat", {}).get("id")) == chat and post.get("text")
+        # tell Telegram this one is done first, so a crash does not repeat it
+        sources.telegram(token, "getUpdates", {"offset": update["update_id"] + 1, "limit": 1, "timeout": 0})
+        if mine and post["text"].split()[0].split("@")[0].lower() in ("/raport", "/report"):
+            report_now(today)
+        elif mine and post["text"].split()[0].split("@")[0].lower() in ("/wersja", "/style"):
+            send(styles.choose(post["text"].split()[1:]))
+        elif mine:
+            try:
+                answer = my_trips.command(post["text"], spots, today)
+            except SourceError as err:
+                answer = f"{say('broken')}: {err}"
+            if answer:
+                send(message.escape(answer))
+        joined = update.get("my_chat_member") or {}
+        if joined.get("new_chat_member", {}).get("status") in ("member", "administrator") and "group" in joined["chat"]["type"]:
+            send(say("group_joined", name=message.escape(joined["chat"].get("title", "")), id=joined["chat"]["id"]))
+
+
+def send(text=None, photo=None, chat=None, quiet=False):
+    """To the owner, unless another chat is named. quiet = without a sound."""
+    token, chat = os.environ["TELEGRAM_BOT_TOKEN"], chat or os.environ["TELEGRAM_CHAT_ID"]
+    if photo:
+        sources.telegram(token, "sendPhoto", {"chat_id": chat, "caption": photo[0], "parse_mode": "HTML", "disable_notification": json.dumps(quiet)}, photo[1])
+    else:
+        sources.telegram(token, "sendMessage", {"chat_id": chat, "text": text, "parse_mode": "HTML", "disable_notification": json.dumps(quiet),
+                                                "link_preview_options": json.dumps({"is_disabled": True})})
+
+
+def deliver(item, chat=None):
+    """Like send(), but when a picture will not go through, its words still do."""
+    item = dict(item)
+    instead = item.pop("instead", None)
+    try:
+        send(**item, chat=chat)
+    except SourceError as err:
+        words = instead or item["photo"][0] if "photo" in item else None
+        if words is None:
+            raise
+        print(err, file=sys.stderr)
+        if words and not item.get("quiet"):
+            send(words, chat=chat)
+
+
+def public_messages(result, alerted=False):
+    """What everybody gets, in order, as arguments for send(). The owner's trips are never in here.
+
+    alerted = this chat has had today's loud alert already.
+    """
+    out, facts = [], result["facts"]
+    if result["alert"] and not alerted:
+        emoji, text = result["alert"]
+        if emoji:
+            out.append({"text": emoji})         # emoji on their own show up huge
+        out.append({"text": text})
+    out += [{"text": t} for t in result["storms"]]
+    out += styles.report(styles.current(), facts)
+    if facts["maps"] and any((s["cm"] or 0) >= FAR_MAP_CM for s in facts["maps"]["alps"]["spots"]["alps"] + facts["maps"]["alps"]["spots"]["fagaras"]):
+        try:
+            from . import map as snow_map
+            far = facts["maps"]["alps"]
+            out.append({"photo": ("", snow_map.render("alps", far["title"], far["points"], far["spots"])), "quiet": True})
+        except (ImportError, OSError, ValueError) as err:
+            print(err, file=sys.stderr)
+    if result["meteogram"]:
+        out.append({"photo": result["meteogram"], "quiet": True})
+    return out
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="powder")
+    parser.add_argument("--dry-run", action="store_true", help="print instead of sending; the log is not touched")
+    parser.add_argument("--no-meteoblue", action="store_true", help="spend no meteoblue credits")
+    parser.add_argument("--inbox", action="store_true", help="only answer the messages sent to the bot")
+    parser.add_argument("--set-menu", action="store_true", help="put the commands into the Telegram menu")
+    parser.add_argument("--add-trip", metavar="TRIP", help='for example "chopok 06.01-10.01"')
+    parser.add_argument("--chat-id", action="store_true", help="show the chat id after you have written to your bot")
+    args = parser.parse_args()
+    load_env()
+
+    if args.chat_id:
+        updates = sources.telegram(os.environ["TELEGRAM_BOT_TOKEN"], "getUpdates")["result"]
+        found = [(u.get("message") or u.get("my_chat_member") or {}).get("chat") for u in updates]
+        chats = {c["id"]: c.get("title") or c.get("first_name", "") for c in found if c}
+        print("\n".join(f"{i}  {n}" for i, n in chats.items()) or "No messages yet. Write anything to your bot, then run this again.")
+        return 0
+
+    if not args.dry_run and not (os.environ.get("TELEGRAM_BOT_TOKEN") and os.environ.get("TELEGRAM_CHAT_ID")):
+        print("TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID are not set. Use --dry-run to only print.", file=sys.stderr)
+        return 2
+    today = datetime.now(ZoneInfo("Europe/Warsaw")).date()
+    spots = load_config()["spots"]
+    if args.add_trip:
+        print(my_trips.command(f"/trip {args.add_trip}", spots, today))
+        return 0
+    if args.set_menu:
+        set_menu()
+        return 0
+    if args.inbox:
+        try:
+            read_inbox(today, wait=50)
+        except SourceError as err:
+            print(err, file=sys.stderr)
+            return 1
+        return 0
+    if not args.dry_run:
+        try:
+            read_inbox(today)
+        except SourceError as err:
+            print(err, file=sys.stderr)
+    try:
+        result = run(today, not args.no_meteoblue, with_chart=not args.dry_run)
+    except Exception as err:
+        if not args.dry_run:
+            send(f"🔧 {say('failed')}: {message.escape(str(err) if isinstance(err, SourceError) else type(err).__name__)}")
+        raise
+
+    public = public_messages(result, alerted=result["owner_alerted"])
+    if args.dry_run:
+        for number, item in enumerate((m for m in public if "photo" in m), 1):
+            (ROOT / f"picture{number}.jpg").write_bytes(item["photo"][1])
+        print("\n\n---------- next message ----------\n\n".join([m["text"] if "text" in m else f"[picture] {m['photo'][0]}" for m in public] + result["my_trips"]))
+        print(f"\n[dry run: nothing sent, nothing logged; meteoblue credits today {result['entry']['credits']}]")
+        return 0
+    write_log(result["log"], {**result["entry"], "alert": result["owner_alerted"], "trips": []})   # credits count even if Telegram fails
+    for item in public + [{"text": t} for t in result["my_trips"]]:
+        deliver(item)
+    write_log(result["log"], result["entry"])
+
+    group = os.environ.get("TELEGRAM_GROUP_ID")
+    if group:
+        try:
+            for item in public_messages(result, alerted=result["group_alerted"]):
+                deliver(item, group)
+            if result["alert"]:
+                write_log(result["log"], {**result["entry"], "group_alert": True})
+        except SourceError as err:              # the owner already has everything; do not repeat it because of the group
+            print(f"group: {err}", file=sys.stderr)
+            send(say("group_failed", problem=message.escape(str(err))))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

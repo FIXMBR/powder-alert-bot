@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Powder bot logic</title>
+<meta name="claude:search" content="An audit and explainer of a ski-touring snow alert bot: how it adds measured and forecast snow, which rules decide an alert, what was wrong and fixed, and what is unproven. Has a simulator with sliders that shows the verdict and message, plus numbered message templates. Dark winter look with a snow map poster.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700;800&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#0d1420;--ink:#f4f8fd;--soft:#b4c2d6;--card:#172131;--line:#2c3a50;--snow:#50b4f8;--bad:#ff7ab4;--ok:#9be3ff}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Open Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,60px);padding-inline:max(5vw,16px)}.band>*{max-width:1180px;margin-inline:auto}
+.lift{background:var(--card)}
+h1{font-size:clamp(32px,5vw,50px);line-height:1.08;font-weight:800;margin:0 0 16px;text-wrap:balance}
+h2{font-size:clamp(25px,3.4vw,34px);line-height:1.15;font-weight:800;margin:0 0 10px;text-wrap:balance}
+h3{font-size:18px;margin:26px 0 6px}
+p{max-width:70ch;margin:0 0 14px}.lead{color:var(--soft);font-size:17px}
+a{color:var(--snow)}img{width:100%;height:auto;display:block;border-radius:14px}.hero{aspect-ratio:900/812;object-fit:cover;object-position:top}
+nav{display:flex;gap:20px;overflow-x:auto;padding:14px max(5vw,16px);border-bottom:1px solid var(--line)}nav a{flex:none;color:var(--soft);text-decoration:none;font-weight:600;font-size:15px;padding:8px 0}
+.two{display:grid;gap:clamp(24px,4vw,56px);grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){.two{grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr)}.two.poster{grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr)}}
+.sum{display:flex;height:88px;border-radius:12px;overflow:hidden;font-weight:800;margin:22px 0 8px}
+.sum div{display:grid;place-content:center;font-size:24px;text-align:center;line-height:1.1}.sum small{display:block;font-size:13px;font-weight:600}
+label{display:grid;grid-template-columns:1fr auto;gap:0 12px;font-weight:600;margin:0 0 12px}label output{color:var(--snow);font-variant-numeric:tabular-nums}
+input[type=range]{grid-column:1/-1;width:100%;height:36px;accent-color:var(--snow);margin:0}
+.check{display:flex;align-items:center;min-height:44px;gap:12px}.check input{width:24px;height:24px;accent-color:var(--snow)}
+:focus-visible{outline:3px solid var(--ok);outline-offset:3px;border-radius:4px}
+.gates{list-style:none;padding:0;margin:0 0 18px}.gates li{display:flex;justify-content:space-between;gap:14px;padding:9px 0;border-bottom:1px solid var(--line);color:var(--soft)}.gates li.hit{color:var(--ink);font-weight:700}.gates li.hit span:last-child{color:var(--snow)}
+.phone{background:#1d3a57;border-radius:16px 16px 16px 4px;padding:14px 16px;white-space:pre-wrap;overflow-wrap:anywhere}
+table{border-collapse:collapse;width:100%}th,td{text-align:start;vertical-align:top;padding:10px 14px 10px 0;border-bottom:1px solid var(--line)}th{color:var(--soft);font-size:14px}
+.no{color:var(--bad);font-weight:700}.yes{color:var(--ok);font-weight:700}
+ol,ul{padding-inline-start:1.3em;max-width:74ch}li{margin-bottom:9px}
+.t{margin:0 0 30px}.t p{margin-bottom:8px;color:var(--soft)}
+.lines{border:1px solid var(--line);border-radius:12px;overflow:hidden}.lines div{display:grid;grid-template-columns:46px minmax(0,1fr);gap:6px;padding:9px 12px;border-bottom:1px solid var(--line)}.lines div:last-child{border:0}.lines b{color:var(--snow);font-variant-numeric:tabular-nums}
+.lines span{overflow-wrap:anywhere}.lines i{font-style:normal;color:var(--ok);background:#ffffff12;border-radius:4px;padding:0 4px}
+code{overflow-wrap:anywhere;background:#ffffff14;padding:1px 5px;border-radius:4px;font-size:.9em}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--soft)}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head><body>
+
+<nav aria-label="Sections"><a href="#audit">What was wrong</a><a href="#try">Try the rule</a><a href="#how">How it works</a><a href="#stations">Stations</a><a href="#unproven">Not proven</a><a href="#templates">Message templates</a><a href="#decide">Decisions</a></nav>
+
+<section class="band"><div class="two">
+<div><h1>The alert rule holds up, but it sees less of the future than I told you</h1>
+<p class="lead">I read every line, tested the doubtful parts on three winters, and found 12 mistakes. All are fixed and live since the evening of 25 December 2026.</p>
+<div class="sum" role="img" aria-label="On alert days 63 percent of the snow was already measured and 37 percent forecast"><div style="width:63%;background:#50b4f8;color:#0d1420">63%<small>already on the ground</small></div><div style="width:37%;background:#f6f2ff;color:#0d1420">37%<small>forecast</small></div></div>
+<p>That is where the "15 cm" comes from on a typical alert day. I said the rule catches 11 of the 12 biggest days. True, but on many of them most of the snow had already fallen when the alert went out.</p>
+<p>The forecast part alone is weaker: of 24 days with 10 cm or more of new snow in the next 24 hours, it saw 9. When it does promise 10 cm, it is usually right (9 of 14). So <b>the bot rarely cries wolf, but it can miss a storm.</b> The poster and the alert now say how much is already there.</p></div>
+<div><img class="hero" src="poster.jpg" width="900" height="1664" alt="The daily poster for Saturday 26 December: 15 cm on Kasprowy, 11 already on the ground, snow map, three days of weather, avalanche levels for eight regions and base of 65 cm"></div>
+</div></section>
+
+<section class="band lift" id="audit"><div><h2>Twelve mistakes, all fixed</h2>
+<p class="lead">Two of them, marked with a star, I caused myself on 25 December while shortening the messages.</p>
+<table class="stack"><thead><tr><th>Area</th><th>What was wrong</th><th>Now</th></tr></thead><tbody id="bugs"></tbody></table></div></section>
+
+<section class="band" id="try"><div><h2>Try the rule yourself</h2><p class="lead">This is the rule for one place in the Tatras, with the live thresholds. It starts with Kasprowy on 25 December.</p>
+<div class="two"><div>
+<label>Fallen in the last 24 h (measured)<output id="o-fallen"></output><input type="range" id="fallen" min="0" max="40" value="11"></label>
+<label>Forecast for the next 24 h (mm of water as snow)<output id="o-mm"></output><input type="range" id="mm" min="0" max="50" step="0.5" value="5.5"></label>
+<label>Base<output id="o-base"></output><input type="range" id="base" min="0" max="150" value="65"></label>
+<label>Wind, mean over 54 h around the storm<output id="o-wind"></output><input type="range" id="wind" min="5" max="80" value="20"></label>
+<label>Avalanche level<output id="o-danger"></output><input type="range" id="danger" min="1" max="5" value="2"></label>
+<label class="check"><input type="checkbox" id="thaw"> Thaw expected by tomorrow afternoon</label></div>
+<div><ol class="gates" id="gates" aria-label="Checks in order"></ol><div class="phone" id="out" aria-live="polite"></div></div></div></div></section>
+
+<section class="band lift" id="how"><div><h2>How each number is made</h2>
+<table class="stack"><thead><tr><th>What</th><th>Calculation</th><th>Checked?</th></tr></thead><tbody id="algo"></tbody></table>
+<h3>One morning, step by step</h3>
+<ol><li><b>8:37</b>, a timer starts the bot. If the computer was off, it runs when it is on again.</li><li>It reads the forecasts (three models), snow and wind from the stations, and avalanche bulletins. If the forecast is missing, it stops and tells you. If anything else is missing, it carries on and writes "Brak danych".</li><li>Every place gets its number and its verdict.</li><li>You and the group get the messages. Your own trips go only to you.</li><li>Everything is logged, so forecasts can be compared with the station later.</li></ol></div></section>
+
+<section class="band" id="stations"><div><h2>Where each place gets its measurements</h2>
+<p class="lead">After the audit I looked for stations on the mountains themselves and tested the rule on Chopok and Lysá hora. It held up on both.</p>
+<table class="stack"><thead><tr><th>Place</th><th>New snow</th><th>Base</th><th>How sure</th></tr></thead><tbody id="st"></tbody></table></div></section>
+
+<section class="band lift" id="unproven"><div><h2>What nobody has proven yet</h2><ul>
+<li><b>Mała and Wielka Fatra.</b> No open source measures snow at mountain height there. They keep the amber ring and never trigger an alert.</li>
+<li><b>The base on Skrzyczne and Pilsko</b> is borrowed from Lysá hora, 45 and 60 km away.</li>
+<li><b>Chopok without its own readings.</b> The rule works there, but the live bot has to do without them. In the test it then caught only 2 of 11 days with 14+ cm. Quiet on Chopok does not mean no snow.</li>
+<li><b>The minimum bases</b> (45 cm in the Tatras, 20 to 25 cm elsewhere) are my estimates.</li>
+<li><b>Wind words.</b> For skiing hours on Kasprowy the word matches the station on 54% of days, and is two steps off on 10%. In the Beskidy it was never checked.</li>
+<li><b>Odds under "Dalej".</b> They are the share of 51 forecast runs. Whether "67%" comes true two times in three, nobody knows. They are logged so we can check in spring.</li>
+<li><b>Crust and wind-packed snow.</b> Three hours above 0.5° or a day averaging over 45 km/h, both limits guessed.</li>
+<li><b>The IMGW data</b> comes from the page behind their website, not an official service. It can stop working without warning.</li>
+<li><b>If Telegram fails halfway,</b> the retry can send you some messages twice.</li></ul></div></section>
+
+<section class="band" id="templates"><div><h2>Message templates</h2><p class="lead">Every line has a number, so you can write "drop 2.4" or "move 5.6 to the top". Highlighted words are filled in by the bot. Lines marked "if" appear only when they apply.</p>
+<div class="two poster"><div><img src="poster.jpg" width="900" height="1439" loading="lazy" alt="Poster used as reference for the numbered parts"></div><div id="tpl1"></div></div><div id="tpl2" style="margin-top:34px"></div>
+<h3>Where to change things</h3><p>Words: <code>powder/texts.py</code>. Order of lines: <code>powder/message.py</code>. Poster: <code>powder/card.py</code>. Map: <code>powder/map.py</code>. Thresholds: the top of <code>powder/rules.py</code>. Places: <code>spots.json</code>.</p></div></section>
+
+<section class="band lift" id="decide"><div><h2>Decided, and what is left</h2><ul>
+<li><b>No evening messages.</b></li><li><b>Top alert:</b> 14 cm without wind and 30 cm with moderate wind count the same.</li><li><b>Places without a base:</b> stations found for all but the two Fatras.</li></ul>
+<p><b>Still yours:</b> which lines to cut, move or reword. Use the numbers above.</p></div></section>
+
+<script>{
+const $=i=>document.getElementById(i),f=s=>s.replace(/\{(.+?)\}/g,'<i>$1</i>');
+$('bugs').innerHTML=[
+['Avalanches','The alert said "lawiny 2" under tomorrow\'s date, though it was today\'s level ★','"lawiny dziś 2", or "jutro" once tomorrow\'s bulletin is out'],
+['Avalanches','Level 4 was ignored where the base was thin or a thaw was coming','Level 4 is checked before everything else: always CZEKAJ'],
+['Avalanches','With level 4 in the Tatras and powder in the Beskidy, the alert still cheered','CZEKAJ leads, the other places follow'],
+['Avalanches','If TOPR\'s page failed, the backup looked under the wrong name and found nothing','The backup works and takes the highest level of its parts'],
+['Avalanches','The slope diagram left out slopes named for fresh snow, so some looked safe','They are coloured too, in a paler tone'],
+['Avalanches','From laviny.sk only one of three Tatra regions was read','The highest of the three'],
+['Snow','The poster\'s bars counted the last day\'s snow twice','Only snow still to come sits on top'],
+['Snow','20 cm followed by a thaw came out as "Bez puchu"','"20 cm, ale odwilż"'],
+['Snow','The heads-up for the day after tomorrow was gone from every message ★','Back in the poster and in versions A, B and C'],
+['Snow','Chopok counted as having a base, but the reading was Kasprowy\'s','Tested: Kasprowy works as a stand-in, but only from 60 cm'],
+['Wind','"Saturday\'s wind" was mostly Friday\'s: 24 of its 30 hours','The skiing hours of that day'],
+['Trips','Runs ending mid-trip counted as "no powder", so odds came out too low','Only runs covering the whole trip count. In the test trip: 48% instead of 28%']
+].map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('');
+const Y='<span class="yes">Yes</span>, ',N='<span class="no">No</span>, ';
+$('algo').innerHTML=[
+['Fresh snow (cm)','Measured rise since yesterday 7:00, plus forecast until tomorrow 7:00. Forecast = 0.73 cm per mm of precipitation below 0.5°, mean of ICON, ECMWF and GFS. It is growth of the snow cover, so slightly less than what falls.',Y+'402 days on Kasprowy'],
+['Thaw','ECMWF\'s warmest hour until tomorrow afternoon, minus 0.5°, is above 0.5°',Y+'best of the models tried'],
+['Loud alert','14 cm, or 20 for the bigger one. No thaw, enough base, level below 4',Y+'Kasprowy: 22 alerts in three winters. Chopok 8 of 8 right, Lysá hora 6 of 6, in two winters'],
+['Top alert, two ways','14 cm and at most 20 km/h, or 30 cm and at most 30 km/h. Wind is the mean from yesterday morning to tomorrow noon: measured so far, forecast after that.',Y+'5 days in three winters, with 13 to 52 cm measured'],
+['Snow from a rain gauge','Precipitation in freezing hours, times 0.73. Used at Turbacz and Połonina Wetlińska, which measure no snow.',Y+'1 to 2 cm off on average at three stations'],
+['Day after tomorrow','12 cm or more, no thaw, enough base',Y+'caught 9 of 12 big days, with the older thaw check'],
+['Wind in the Tatras','Forecast at 10 m, multiplied by 2.6 to 3.2 per model, because models show a third of the real wind',Y+'average fits, single days vary'],
+['Wind elsewhere','Forecast at 1500 or 2000 m, times 1.2',N+'only the 2000 m level was compared, on Kasprowy'],
+['Alps and Făgăraș','Two of three models give 40 cm in 72 h within 10 days',N+'only counted how often it happens'],
+['"Dalej", days 4 to 14','Share of 51 ECMWF runs with 14 cm in 48 h (40 cm in 72 h for the Alps), shown from 25%',N+'being logged'],
+['Trips','Middle 60% of up to 82 runs; a clear day has under 50% cloud',N+'more than a week ahead it is only a trend'],
+['Weather','Hours 7:00 to 16:00. Temperature is the mean of ICON and ECMWF, sun comes from ICON.','Partly, temperature only'],
+['Map colours','Smooth surface through forecast points, drawn only on terrain above 550 to 900 m',N+'forecast only, apart from the places in circles']
+].map(r=>`<tr><td><b>${r[0]}</b></td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('');
+$('st').innerHTML=[['Kasprowy','Own reading','Own reading','Tested, three winters'],['Tatry Zachodnie','Kasprowy','Kasprowy, lower down Polana Chochołowska','Borrowed, 16 km'],['Tatry Wysokie','Pięć Stawów, 1674 m','Pięć Stawów','Measured, rule not tested there'],['Chopok','Half Kasprowy, half forecast','Kasprowy with 60+ cm','Base tested on 269 days, never wrong. New snow weak'],['Turbacz','Own rain gauge, 1273 m','Valley, Kowaniec','New snow good, base cautious'],['Bieszczady','Rain gauge on Połonina Wetlińska, 1226 m','Valley, Cisna','New snow good, base cautious'],['Skrzyczne','Forecast only','Lysá hora, 1322 m','Rule tested on Lysá hora itself'],['Pilsko','Forecast only','Lysá hora','Borrowed, 60 km'],['Mała and Wielka Fatra','Forecast only','Nobody measures','No alerts']].map(r=>`<tr><td><b>${r[0]}</b></td>${r.slice(1).map(c=>`<td>${c}</td>`).join('')}</tr>`).join('');
+const card=(n,t,when,ls)=>`<div class="t"><h3>${n}. ${t}</h3><p>${when}</p><div class="lines">${ls.map((l,i)=>`<div><b>${n}.${i+1}</b><span>${f(l)}</span></div>`).join('')}</div></div>`;
+$('tpl1').innerHTML=card(1,'Poster (version D, on now)','Every morning, to you and the group. One picture, with no text under it.',[
+'Date: {sob 26 gru}','Big number, places, then {11 już leży}, {wiatr}, {niebo}, {temperatura}. Or {CZEKAJ}, {Bez puchu}, "ale odwilż", "podkład słaby lub nieznany"','Map: cm until tomorrow morning. Amber ring = thin or unknown base','Three days on Kasprowy: temperature, sky, wind. Amber wind = over 30 km/h','Avalanches: the level of every region by name, its day, and for Tatry PL the problems and slopes','Base on Kasprowy: {65 cm}, lower down {30 cm}, last week and tomorrow','If: Skorupa po odwilży ({dni}), Stary śnieg zwiany ({dni}), Halny: {dni}, Brak danych: {źródła}','If: {ndz 27 gru}: {miejsce} {cm} cm, the day after tomorrow','If: Dalej, up to three chances for days 4 to 14'])
++card(2,'Loud alert','At most once a day per chat, before the poster.',[
+'On its own: 🚨 from 14 cm, 🚨🔥🚨 from 20. Top: 🚨💎🚨 14 cm without wind, 🚨🤯🚨 30 cm with moderate wind','JEST PUCH, GRUBO SYPNĘŁO, EPICKI PUCH, PUCH BEZ WIATRU, or ⛔ CZEKAJ','{sob 26 gru}','Each place: {Kasprowy} {15} cm, {11} już leży, {słaby wiatr}','{Słonecznie}, {−7…−3°}','Lawiny {jutro}: {Tatry PL} {2}, {Tatry Zachodnie SK} {2}, {problemy}. Only the regions of the places above. If: brak komunikatu: {miejsca}','If: Skorupa po odwilży ({dni})','If: Halny: {dni}']);
+$('tpl2').innerHTML='<div class="two"><div>'+card(3,'Storm in the Alps or Făgăraș','When first seen, and once more when it is within five days.',['{Dachstein (AT)}: {37–55} cm w 3 dni, {25–28 gru}','{25}% na 40+ cm, lawiny {dziś} {4}'])
++card(4,'Silent pictures','After the poster, without a sound.',['Map of the Alps, only if some place there expects 20 cm in three days','Meteoblue chart: Kasprowy, a week, no text under it. Also with /raport. Fetched once a day'])
++card(5,'Your trip','Only to you. Every third day at first, daily in the last week.',['{Zermatt} {1–5 lut}, za {9} dni','Table per day: {temperatura}, {cm}, {słońce %}, {km/h}','Poranek z 14+ cm: {30}%','If: puch i słońce: {dzień}, {15}%','If more than a week away: na razie tylko trend','If at most three days away: lawiny {dziś} {2}'])
++'</div><div>'+card(6,'Version A, tables','Under the map instead of the poster.',['{Sob 26 gru}','Table: places with 5 cm or more on any of three days, wind tomorrow. * = thin or unknown base','Table for Kasprowy: {temperatura}, {niebo}, {wiatr}','Podkład: {Kasprowy 65 (+11)}, {Hala Gąsienicowa 30 (+19)}, {Pięć Stawów 54 (+5)} cm','Lawiny {jutro}: {Tatry PL} {2}, {Tatry Wysokie SK} {2}, {problemy}, for every place in the table. If: brak komunikatu: {miejsca}','If: crust, halny','If: the day after tomorrow','If: Dalej, two chances'])
++card(7,'Version B, short','Under the map.',['{Sob 26 gru}','{Kasprowy} {15} cm, {Tatry Zachodnie} {15} cm','{Słaby wiatr}, {słonecznie}, {−7…−3°}','Lawiny, as in 2.6','If: as 6.6 and 6.7','If: Dalej, one chance'])
++card(8,'Version C, sentences','Under the map.',['{Sob 26 gru}. Najlepiej: {miejsca}. {Wiatr i niebo}. Podkład {65} cm, niżej {30}. {Ostrzeżenia}. Lawiny, as in 2.6.','If: the day after tomorrow, Dalej'])+'</div></div>';
+const ids=['fallen','mm','base','wind','danger'],hot=window.claude?.hot,num=i=>+$(i).value;
+function draw(){
+ const a=num('fallen'),b=num('mm')*.73,cm=a+b,base=num('base'),w=num('wind'),d=num('danger'),thaw=$('thaw').checked;
+ $('o-fallen').value=a+' cm';$('o-mm').value=num('mm')+' mm = '+b.toFixed(0)+' cm';$('o-base').value=base+' cm';$('o-wind').value=w+' km/h';$('o-danger').value=d;
+ const n=cm.toFixed(0),steps=[['Under 10 cm in total',cm<10,'nothing'],['Avalanche level 4 or 5',d>=4,'CZEKAJ'],['Thaw',thaw,'ale odwilż'],['Base under 45 cm',base<45,'thin base'],['Under 14 cm',cm<14,'poster only'],['Wind 20 km/h or less',w<=20,'top alert'],['30 cm, wind 30 km/h or less',cm>=30&&w<=30,'top alert'],['14 cm or more',true,'loud alert']];
+ const hit=steps.findIndex(s=>s[1]);
+ $('gates').innerHTML=steps.map((s,i)=>`<li class="${i===hit?'hit':''}"><span>${s[0]}</span><span>${i===hit?s[2]:i<hit?'no':''}</span></li>`).join('');
+ const wind=w<=20?'słaby wiatr':w<=30?'umiarkowany wiatr':w<=45?'silny wiatr':'wichura',line=`Kasprowy ${n} cm${a>=1?`, ${a} już leży`:''}, ${wind}\nLawiny dziś: Tatry PL ${d}`;
+ const big=cm>=20?'🚨🔥 GRUBO SYPNĘŁO 🔥🚨':'🚨 JEST PUCH 🚨';
+ $('out').textContent=[ 'Jutro: Bez puchu',cm>=14?`⛔ CZEKAJ\n${line}`:`Jutro: CZEKAJ\nLawiny dziś: Tatry PL ${d}`,`Jutro: Kasprowy ${n} cm, ale odwilż`,`Jutro: Kasprowy ${n} cm, podkład słaby lub nieznany`,`Jutro: Kasprowy ${n} cm`,`🚨💎 PUCH BEZ WIATRU 💎🚨\n${line}`,`🚨🤯 EPICKI PUCH 🤯🚨\n${line}`,`${big}\n${line}`][hit];
+}
+for(const i of[...ids,'thaw'])$(i).addEventListener('input',draw);
+const back=s=>{if(s?.v){ids.forEach((i,k)=>$(i).value=s.v[k]);$('thaw').checked=!!s.t}draw()};
+hot?.snapshot?.(()=>({v:ids.map(i=>$(i).value),t:$('thaw').checked}));hot?.ready?hot.ready(back):back(hot?.data);draw();
+}</script></body></html>
