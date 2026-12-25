@@ -103,6 +103,20 @@ More Polish IMGW stations to find IDs for: Hala Gąsienicowa, Dolina Pięciu Sta
 
 **Wind.** Measured mean 23 km/h. Forecast 10 m wind: 7–8 km/h. Forecast 800 hPa wind (ICON): 20 km/h, and it caught 30 of 64 windy days (≥ 35 km/h); 10 m wind caught none. A strict wind veto (10 m/s, estimated from forecast gusts) would have cut catches of ≥ 10 cm days from 31 to 24. So wind is a label, not a filter.
 
+**How often the forecast comes true, by days ahead** (`lead.py`, 25 Dec 2026). 48 h totals, three models averaged, ~400 mornings. When the forecast said ≥ 10 cm:
+
+| days ahead | times said | ≥ 10 cm fell | under 4 cm fell | of the 54 real 10 cm days it saw | temperature miss |
+|---|---|---|---|---|---|
+| 1 | 34 | 68 % | 6 % | 43 % | 1.4° |
+| 2 | 37 | 70 % | 8 % | 48 % | 1.4° |
+| 3 | 31 | 55 % | 13 % | 31 % | 1.4° |
+| 4 | 32 | 59 % | 16 % | 35 % | 1.5° |
+| 5 | 30 | 37 % | 20 % | 20 % | 1.9° |
+| 6 | 17 | 41 % | 24 % | 13 % | 2.1° |
+| 7 | 24 | 38 % | 42 % | 17 % | 2.4° |
+
+Any winter day: 12 %. The bot shows 70 / 57 / 38 % for 1–2, 3–4 and 5–7 days. Small samples, Kasprowy only. Older ensemble runs are not archived for free, so beyond a week nothing is known yet; the bot logs its odds for 2 to 14 days every morning (`odds_10cm`).
+
 **Two days ahead** (`lead2.py`): expected ≥ 12 cm gave 20 heads-ups and caught 9 of the 12 big days; 2 of the 20 had under 7 cm.
 
 **Avalanche danger (TOPR).** Level 3+ on 36 of 400 days overall, but on 16 of 43 good days and **8 of 12 big days**. Blocking at 3 would remove most of the best days, so the level has to be prominent instead.

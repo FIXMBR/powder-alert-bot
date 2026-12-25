@@ -1,7 +1,7 @@
 """Pictures for /wyjazd (one place, day by day) and /urlop (all places, side by side). Needs Pillow and numpy."""
 from datetime import date
 
-from . import message, trips, vacation
+from . import message, rules, trips, vacation
 from .draw import LEVELS, SUN, T, Canvas, ink_on, mix, sky, snow_colour
 from .texts import day_name, local, say, weekday
 
@@ -43,6 +43,16 @@ def scale(values, step, least):
     return (low, high) if high - low >= least else (low, low + least)
 
 
+def came_true(c, x, y, step, height, share, back, size):
+    """How often forecasts this far ahead were right. Empty where nobody knows."""
+    if share is None:
+        c.text(x + step / 2, y + height / 2, "?", size, T.DIM, "Bold", "mm")
+        return
+    fill = mix(T.INK, back, .02 + .3 * share)
+    c.box(x + 5, y, step - 10, height, fill, 7)
+    c.text(x + step / 2, y + height * .7, f"{round(share * 100)}%", size, ink_on(fill), "Bold", "ms")
+
+
 def trip(where, found, danger, today):
     """found = trips.outlook(..., before=3)"""
     days, c = found["days"], Canvas(W, 1500)
@@ -73,7 +83,8 @@ def trip(where, found, danger, today):
     def place(t):
         return left + (t - first).total_seconds() / 86400 * step
 
-    bottom = y + 838
+    known = [rules.came_true((d["day"] - today).days) for d in days]
+    bottom = y + (884 if any(known) else 838)
     for d, x in zip(days, xs):
         if d["trip"]:
             c.box(x + 2, y, step - 4, bottom - y, T.PANEL, 10)
@@ -132,6 +143,12 @@ def trip(where, found, danger, today):
             fill = mix(tint, T.PANEL if d["trip"] else T.PAPER, .08 + .85 * d[key])
             c.box(x + 5, at, step - 10, 40, fill, 7)
             c.text(x + step / 2, at + 28, f"{round(d[key] * 100)}%", min(21, step * .3), ink_on(fill), "Bold", "ms")
+    if any(known):
+        c.text(PAD, y + 862, say("hits"), 22, T.SOFT, "Bold", fit=112)
+        for share, d, x in zip(known, days, xs):
+            came_true(c, x, y + 834, step, 40, share, T.PANEL if d["trip"] else T.PAPER, min(21, step * .3))
+        c.text(PAD, bottom + 32, say("hits_what"), 19, T.DIM, fit=W - 2 * PAD)
+        bottom += 22
     return c.jpeg(1440, bottom + 30)
 
 
@@ -176,6 +193,12 @@ def holiday(where, rows, days, today, most=12):
     for at, title in ((right + 120, say("snow_cm")), (right + 205, "°C"), (W - PAD, say("sun"))):
         c.text(at, y + 42, title, 20, T.DIM, "Bold", "rs")
     y += 60
+    known = [rules.came_true((day - today).days) for day in days]
+    if any(known):
+        c.text(PAD, y + 24, say("hits"), 20, T.DIM, "Bold", fit=270)
+        for share, x in zip(known, xs):
+            came_true(c, x - (3 if step < 44 else 0), y + 2, step + (6 if step < 44 else 0), 30, share, T.PAPER, min(18, step * .38))
+        y += 44
     for r in shown:
         chosen = r is go
         if chosen:
@@ -194,5 +217,7 @@ def holiday(where, rows, days, today, most=12):
         c.text(right + 205, y + 35, message.degrees(r["temp"]), 24, T.INK, "Semibold", "rs")
         c.text(W - PAD, y + 35, f"{round(r['sun'] * 100)}%", 24, T.INK, "Semibold", "rs")
         y += 58
-    c.text(PAD, y + 34, say("holiday_what", cm=vacation.FRESH_CM), 19, T.DIM, fit=W - 2 * PAD)
-    return c.jpeg(1440, y + 58)
+    for words_ in [say("holiday_what", cm=vacation.FRESH_CM)] + ([say("hits_what")] if any(known) else []):
+        y += 30
+        c.text(PAD, y + 4, words_, 19, T.DIM, fit=W - 2 * PAD)
+    return c.jpeg(1440, y + 28)

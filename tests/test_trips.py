@@ -75,6 +75,9 @@ class Trips(unittest.TestCase):
         self.assertIn("67%", text)
         self.assertNotIn("trend", text)
 
+    def test_how_often_it_came_true(self):
+        self.assertEqual([rules.came_true(n) for n in (0, 2, 3, 7, 8)], [.70, .70, .57, .38, None])
+
     def test_too_far(self):
         trips.add("chopok 01.03-05.03", SPOTS, TODAY, self.trips)
         with mock.patch.object(sources, "trip_members") as fetch:

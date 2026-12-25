@@ -324,6 +324,9 @@ def run(today, use_meteoblue, with_chart=True, compare=True):
     if entry["forecast"]["1"].get("meteoblue") is None and earlier.get("forecast"):
         entry["forecast"] = earlier["forecast"]
     entry["horizon"] = [{"spot": s["id"], "chance": round(h["chance"], 2), "first": str(h["first"]), "last": str(h["last"])} for s, h in far if h]
+    # kept to find out one day how good the odds are more than a week ahead
+    odds = {n: rules.storm_chance(members.get("kasprowy", []), rules.at6(today + timedelta(days=n)), my_trips.POWDER_CM, 48) for n in range(2, 15)}
+    entry["odds_10cm"] = {str(n): round(p, 2) for n, p in odds.items() if p is not None}
     entry["calm_wind"] = average([calm_wind])
     return {"facts": facts, "alert": alert, "storms": storms, "meteogram": meteogram, "entry": entry, "log": log}
 

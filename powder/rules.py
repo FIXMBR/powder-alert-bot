@@ -233,6 +233,9 @@ def weather(fc, today, ahead):
 
 SKI_HOURS = 9               # after 06 UTC: 7:00 to 16:00 in winter
 HORIZON = range(4, 15)      # days ahead, after the three days in the main table
+# How often 10+ cm in 48 h really fell on Kasprowy when the forecast said so, by days ahead (three winters, research/backtest/lead.py).
+# On any winter day it is 12 %. Nobody keeps older forecasts for free, so after a week we do not know.
+CAME_TRUE = ((2, .70), (4, .57), (7, .38))
 HORIZON_CHANCE = 0.25       # below this it is not worth a mention
 
 
@@ -249,6 +252,11 @@ def storm_chance(members, end, cm, hours):
     """Share of ensemble members with at least `cm` of fresh snow in the `hours` before `end`. Not calibrated."""
     snow = [s for s in (member_snow(m, end, hours) for m in members) if s is not None]
     return sum(s >= cm for s in snow) / len(snow) if snow else None
+
+
+def came_true(ahead):
+    """The share for a forecast this many days ahead, or None."""
+    return next((share for days, share in CAME_TRUE if ahead <= days), None)
 
 
 def horizon(members, today, cm, hours):

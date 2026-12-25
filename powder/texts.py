@@ -34,7 +34,7 @@ LANGUAGES = {
         "menu_wyjazdy": "Trips saved here", "menu_usun": "Remove: /usun chopok",
         "group_joined": "I was added to {name} and will post there. /codziennie in the group turns the daily report off.",
         "group_added": "Somebody added me to {name}. Send /start there if I should post.", "chat_failed": "{name} got no report: {problem}",
-        "comma": ".", "temperature": "Temp.", "snow": "New snow", "wind": "Wind", "powder_row": "Powder", "snow_cm": "snow, cm", "powder_days": "powder {n} of {days} days", "drive": "{hours} h drive", "near": "Near", "far": "Farther", "holiday_poor": "Little powder", "holiday_part": "forecast ends {day}", "holiday_far": "comparison from {day}", "holiday_what": "% = chance of {cm}+ cm in 48 h, without a gale or thaw", "holiday_help": "/urlop 06.02-10.02", "menu_urlop": "Where to go: /urlop 06.02-10.02",
+        "comma": ".", "temperature": "Temp.", "snow": "New snow", "wind": "Wind", "powder_row": "Powder", "snow_cm": "snow, cm", "powder_days": "powder {n} of {days} days", "drive": "{hours} h drive", "near": "Near", "far": "Farther", "holiday_poor": "Little powder", "holiday_part": "forecast ends {day}", "holiday_far": "comparison from {day}", "holiday_what": "% = chance of {cm}+ cm in 48 h, without a gale or thaw", "hits": "Came true", "hits_what": "Came true = how often 10+ cm fell when it was forecast this early (Kasprowy, 3 winters)", "holiday_help": "/urlop 06.02-10.02", "menu_urlop": "Where to go: /urlop 06.02-10.02",
         "level_1": "low", "level_2": "moderate", "level_3": "considerable", "level_4": "high", "level_5": "very high",
     },
     "pl": {
@@ -70,7 +70,7 @@ LANGUAGES = {
         "menu_wyjazdy": "Wyjazdy zapisane tutaj", "menu_usun": "Usuń: /usun chopok",
         "group_joined": "Dodano mnie do {name}, będę tam pisać. /codziennie w grupie wyłącza codzienny raport.",
         "group_added": "Ktoś dodał mnie do {name}. Wyślij tam /start, jeśli mam pisać.", "chat_failed": "{name}: raport nie dotarł, {problem}",
-        "comma": ",", "temperature": "Temp.", "snow": "Śnieg", "wind": "Wiatr", "powder_row": "Puch", "snow_cm": "śnieg, cm", "powder_days": "puch {n} z {days} dni", "drive": "{hours} h jazdy", "near": "Bliżej", "far": "Dalej", "holiday_poor": "Raczej bez puchu", "holiday_part": "prognoza sięga do {day}", "holiday_far": "porównanie od {day}", "holiday_what": "% = szansa na {cm}+ cm w 48 h, bez wichury i odwilży", "holiday_help": "/urlop 06.02-10.02", "menu_urlop": "Gdzie jechać: /urlop 06.02-10.02",
+        "comma": ",", "temperature": "Temp.", "snow": "Śnieg", "wind": "Wiatr", "powder_row": "Puch", "snow_cm": "śnieg, cm", "powder_days": "puch {n} z {days} dni", "drive": "{hours} h jazdy", "near": "Bliżej", "far": "Dalej", "holiday_poor": "Raczej bez puchu", "holiday_part": "prognoza sięga do {day}", "holiday_far": "porównanie od {day}", "holiday_what": "% = szansa na {cm}+ cm w 48 h, bez wichury i odwilży", "hits": "Trafność", "hits_what": "Trafność = jak często zapowiadane 10+ cm naprawdę spadło (Kasprowy, 3 zimy)", "holiday_help": "/urlop 06.02-10.02", "menu_urlop": "Gdzie jechać: /urlop 06.02-10.02",
         "level_1": "niski", "level_2": "umiarkowany", "level_3": "znaczny", "level_4": "wysoki", "level_5": "bardzo wysoki",
         # avalanche problems, as the bulletins name them
         "new snow": "świeży śnieg", "wind slab": "deski śnieżne", "persistent weak layers": "słabe warstwy",

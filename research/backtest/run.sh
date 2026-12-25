@@ -8,3 +8,4 @@ for y in 2023 2024 2025; do for s in 650 510; do [ -s term/${y}_$s.zip ] || curl
 for m in 01 02 03 04 05 10 11; do [ -s term/2026_$m.zip ] || curl -sfo term/2026_$m.zip $T/2026/2026_${m}_s.zip; done
 find om pl av -size 0 -delete          # drop downloads cut off by rate limits; rerun to fill gaps
 for s in get pl av sim fin wind alps; do echo "=== $s"; python3 ../$s.py; done
+echo "=== lead"; python3 ../lead.py get
